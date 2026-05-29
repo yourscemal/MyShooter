@@ -683,6 +683,7 @@ GameObject:
   - component: {fileID: 1000104}
   - component: {fileID: 1000105}
   - component: {fileID: 1000106}
+  - component: {fileID: 1000107}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -746,6 +747,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   _input: {fileID: 11400000, guid: 05fc8172995d438cbfa14191d97f729d, type: 2}
   _cameraPivot: {fileID: 1000111}
+  _cameraFeel: {fileID: 1000115}
   _walkSpeed: 4.5
   _sprintSpeed: 7.5
   _crouchSpeed: 2
@@ -771,6 +773,7 @@ GameObject:
   - component: {fileID: 1000112}
   - component: {fileID: 1000113}
   - component: {fileID: 1000114}
+  - component: {fileID: 1000115}
   m_Layer: 0
   m_Name: PlayerCamera
   m_TagString: MainCamera
@@ -897,6 +900,34 @@ MonoBehaviour:
     mipBias: 0
     varianceClampScale: 0.9
     contrastAdaptiveSharpening: 0
+--- !u!114 &1000115
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1000110}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 539717e437254fcb938c315b771f72aa, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  _bobFrequency: 1.9
+  _sprintFrequencyScale: 1.5
+  _bobVertical: 0.045
+  _bobHorizontal: 0.035
+  _bobRoll: 0.6
+  _bobBlendTime: 0.18
+  _landStiffness: 140
+  _landDamping: 14
+  _landImpulseScale: 0.02
+  _landPitch: 80
+  _maxLandImpulse: 0.12
+  _shakePerShot: 0.35
+  _shakeDecay: 2.2
+  _shakeAngle: 2.5
+  _shakeFrequency: 26
+  _weapon: {fileID: 1000122}
 --- !u!1 &1000200
 GameObject:
   m_ObjectHideFlags: 0
@@ -960,6 +991,27 @@ MonoBehaviour:
   _input: {fileID: 11400000, guid: 05fc8172995d438cbfa14191d97f729d, type: 2}
   _weapon: {fileID: 1000122}
   _controller: {fileID: 1000103}
+--- !u!114 &1000107
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1000100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd07b2a0a4ca4373ae16446d7b905485, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  _weapon: {fileID: 1000122}
+  _controller: {fileID: 1000103}
+  _health: {fileID: 1000105}
+  _strideLength: 2.2
+  _footstepVolume: 0.5
+  _fireVolume: 0.7
+  _reloadVolume: 0.8
+  _hurtVolume: 0.9
+  _landVolume: 0.6
 --- !u!1 &1000120
 GameObject:
   m_ObjectHideFlags: 0

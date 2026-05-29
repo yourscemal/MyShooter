@@ -105,7 +105,8 @@ MyShooter.Input     (input abstraction; refs Unity.InputSystem)
 MyShooter.Combat    (health/damage: IDamageable, DamageInfo, Health; no game deps)
 MyShooter.Weapons ──► Combat                      (data-driven weapons; hitscan)
 MyShooter.AI      ──► Combat                       (enemy bots; finds player by tag, no Player dep)
-MyShooter.Player  ──► Core, Input, Combat, Weapons (player composition: movement, weapons, health)
+MyShooter.Audio    (foundation: no game deps)       (runtime-synthesized placeholder SFX)
+MyShooter.Player  ──► Core, Input, Combat, Weapons, Audio (player composition: movement, weapons, health, feel/sfx)
 MyShooter.UI      ──► Core, Input, Combat, Weapons; + Unity.InputSystem, UnityEngine.UI
 MyShooter.Tests.EditMode ──► all of the above (Editor-only, NUnit)
 ```
@@ -130,13 +131,15 @@ Assets/_Project/
     Weapons/ WeaponConfig (SO)        # [MyShooter.Weapons] namespace MyShooter.Weapons
              Weapon.cs
     AI/      EnemyBot.cs              # [MyShooter.AI]      namespace MyShooter.AI
+    Audio/   ProceduralSfx.cs         # [MyShooter.Audio]   namespace MyShooter.Audio
     Player/  FirstPersonController.cs  # [MyShooter.Player]  namespace MyShooter.Player
              PlayerWeapons / WeaponViewmodel / PlayerRespawn
+             CameraFeel / PlayerAudio
     UI/      MobileControlsHUD.cs      # [MyShooter.UI]      namespace MyShooter.UI
              CombatHUD.cs / VirtualJoystick / VirtualTouchLook / VirtualButton
   Tests/
     EditMode/ InputReaderTests.cs      # [MyShooter.Tests.EditMode]
-              HealthTests.cs
+              HealthTests.cs / ProceduralSfxTests.cs
   Settings/  InputReader.asset         # shared SO instance, referenced by player + HUD by GUID
              Weapons/AssaultRifle.asset # WeaponConfig instance
   Scenes/    Playground.unity          # Phase 1/2 test level (player, targets, weapon)
@@ -203,6 +206,24 @@ On-screen touch UI ─► Virtual* API ─────┘
 - Both bots and targets are killable `IDamageable`s; the same weapon raycast damages either. New
   damageable entities just need a `Health` (or any `IDamageable`) on/above a collider.
 
+### Camera feel & audio (Phase 3)
+
+- **`FirstPersonController` is the single writer of the camera transform.** It computes a base pose
+  (pitch + crouch eye-height) and composites `CameraFeel`'s additive `PositionOffset`/`RotationOffset`
+  on top in `ApplyCameraPose`. Never have a second component write the camera transform — feed the
+  controller offsets instead. The controller exposes read-only motion state (`IsGrounded`, `IsMoving`,
+  `IsSprinting`, `IsCrouching`, `PlanarSpeed`, `NormalizedSpeed`) and `Landed`/`Jumped` events; feel
+  and audio read those rather than reaching into movement internals.
+- **`CameraFeel` (Player)** is a pure offset provider (headbob + view roll, spring landing dip,
+  decaying recoil shake). It owns no transform and reads `Time` only via the `dt` the controller passes
+  to `Advance`, so update order is deterministic. It must **not** touch field of view.
+- **FOV has one owner: `PlayerWeapons`** (ADS target + sprint kick). Don't add a second FOV writer.
+- **Audio is synthesized at runtime** (`ProceduralSfx`, `MyShooter.Audio`) — no `.wav`/`.ogg` assets are
+  committed. `PlayerAudio` (Player) wires weapon/controller/health events to runtime `AudioSource`s.
+  New sounds: add a generator to `ProceduralSfx` and play it via an existing source; swapping in authored
+  `AudioClip`s later means assigning them to `PlayerAudio`, nothing else. `MyShooter.Audio` is
+  foundation-level (no game deps) — keep it that way.
+
 ---
 
 ## Phases
@@ -212,7 +233,9 @@ Work is organised into phases (see `docs/ROADMAP.md` for the full plan):
 1. **Foundation** ✅ — architecture, cross-platform input, FPS controller, mobile HUD, test scene.
 2. **Weapons & combat** ✅ — data-driven hitscan weapon, ADS, recoil, reload, ammo, damage/health,
    pooled tracers/impacts, crosshair + ammo + hitmarker HUD, shooting-range targets.
-3. Characters & feel — viewmodel, FOV kick, headbob, recoil shake, footsteps/audio.
+3. **Characters & feel** 🚧 — camera feel (headbob, sprint FOV kick, landing dip, recoil shake) +
+   procedural audio (gunfire, footsteps, reload, landings, hits) ✅; animated arms viewmodel and a
+   third-person rig for other players remain (the latter pairs with Phase 4 networking).
 4. Multiplayer (deferred) — Netcode for GameObjects, server-authoritative state, prediction/reconciliation.
 5. Game modes & content — TDM/FFA/objective, maps, loadouts, progression, menus.
 6. Mobile polish & shipping — touch tuning, perf budgets, build pipelines, settings.

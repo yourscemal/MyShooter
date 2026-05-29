@@ -6,6 +6,7 @@
         "MyShooter.Input",
         "MyShooter.Combat",
         "MyShooter.Weapons",
+        "MyShooter.Audio",
         "MyShooter.Player",
         "MyShooter.UI",
         "UnityEngine.TestRunner",

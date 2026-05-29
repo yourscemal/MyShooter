@@ -15,7 +15,9 @@ Assets/_Project/
     Combat/  [MyShooter.Combat]    Health / IDamageable / DamageInfo / TargetDummy
     Weapons/ [MyShooter.Weapons]   WeaponConfig (SO) / Weapon  # data-driven hitscan weapon
     AI/      [MyShooter.AI]        EnemyBot  # senses / chases / shoots back, killable + respawns
+    Audio/   [MyShooter.Audio]     ProceduralSfx  # runtime-synthesized placeholder SFX (no assets)
     Player/  [MyShooter.Player]    FirstPersonController / PlayerWeapons / WeaponViewmodel / PlayerRespawn
+                                   CameraFeel (headbob/shake/dip) / PlayerAudio (fire/steps/land/hurt)
     UI/      [MyShooter.UI]        MobileControlsHUD / CombatHUD / Virtual{Joystick,TouchLook,Button}
   Tests/
     EditMode/[MyShooter.Tests.EditMode] InputReaderTests / HealthTests  # NUnit edit-mode tests
@@ -33,7 +35,8 @@ MyShooter.Input     (input abstraction)
 MyShooter.Combat    (health/damage)
 MyShooter.Weapons ──► Combat
 MyShooter.AI      ──► Combat                 (enemy bots; finds player by tag, no Player dep)
-MyShooter.Player  ──► Core, Input, Combat, Weapons
+MyShooter.Audio   (foundation: no game deps; runtime SFX synthesis)
+MyShooter.Player  ──► Core, Input, Combat, Weapons, Audio
 MyShooter.UI      ──► Core, Input, Combat, Weapons
 MyShooter.Tests.EditMode ──► references all of the above (Editor-only)
 ```
@@ -42,7 +45,7 @@ This is how larger Unity codebases are structured: small single-responsibility a
 flowing one way, so compile times stay low, boundaries are enforced by the compiler (Core *cannot*
 depend on UI), and new features (`MyShooter.Net`, AI) get clean isolated homes.
 
-**Namespaces:** `MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Combat`, `MyShooter.Weapons`, `MyShooter.Player`, `MyShooter.UI`.
+**Namespaces:** `MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Combat`, `MyShooter.Weapons`, `MyShooter.AI`, `MyShooter.Audio`, `MyShooter.Player`, `MyShooter.UI`.
 
 ### Input flow (the heart of "works on desktop and mobile")
 
@@ -70,10 +73,11 @@ controller runs identically with keyboard & mouse, a gamepad, or the touch HUD.
 
 ---
 
-## Two deliberate Phase 1 engineering decisions
+## Deliberate "build it in code" engineering decisions
 
-These were chosen so the foundation is correct and reproducible even though it was authored
-without an interactive editor session. Both are isolated and easy to migrate later.
+These were chosen so the project is correct and reproducible even though it is authored without an
+interactive editor session (no binary assets to generate by hand). Each is isolated and easy to
+migrate later — the call sites don't change when authored assets replace the generated ones.
 
 1. **Input actions are built in C#** (`InputReader.BuildActions`) rather than a `.inputactions`
    asset. This avoids depending on editor-generated asset GUIDs. Migration path: create a
@@ -84,6 +88,11 @@ without an interactive editor session. Both are isolated and easy to migrate lat
    prefab. This keeps it dependency-free and restyleable in one place. Migration path: a designed
    prefab / UI Toolkit layout can replace it later; the `Virtual*` components and `InputReader`
    API stay the same.
+
+3. **SFX are synthesized at runtime** (`ProceduralSfx`, Phase 3) instead of committing `.wav`/`.ogg`
+   binaries. The game ships audible feedback with zero binary assets and stays diffable. Migration
+   path: assign authored `AudioClip`s to `PlayerAudio` (or hand them to the same `AudioSource.PlayOneShot`
+   calls); nothing else changes.
 
 ---
 
@@ -112,10 +121,23 @@ without an interactive editor session. Both are isolated and easy to migrate lat
 - [x] **Placeholder weapon viewmodel** (`WeaponViewmodel`) with hip↔ADS pose + fire kick (proper animated arms come in Phase 3).
 - [ ] Deferred to later: projectile (non-hitscan) weapons, audio/SFX, muzzle flash, weapon switching, NavMesh pathfinding for bots.
 
-### Phase 3 — Characters & feel
-- Animated viewmodel (arms + weapon), third-person rig for other players.
-- Camera feel: FOV kick on sprint/ADS, headbob, recoil shake.
-- Footsteps, surface materials, basic audio mix.
+### 🚧 Phase 3 — Characters & feel (in progress)
+- [x] **Camera feel** (`CameraFeel`, Player): procedural headbob (with view roll), spring landing dip,
+  and decaying per-shot recoil shake. Exposed as additive offsets the controller composites, so the
+  controller stays the single writer of the camera transform (no two-system tug-of-war over FOV/pose).
+- [x] **Sprint FOV kick** (`PlayerWeapons`): additive FOV while sprinting, suppressed while aiming —
+  FOV stays owned by one component.
+- [x] **Audio** (`MyShooter.Audio` + `PlayerAudio`): runtime-synthesized SFX (gunshot, footsteps,
+  reload, impact, hurt) wired to weapon/controller/health events; distance-based footstep cadence,
+  impact-scaled landing thuds, hit feedback. No audio assets committed (see decision 3 below).
+- [x] Controller exposes motion state (`IsGrounded/IsMoving/IsSprinting/IsCrouching/PlanarSpeed/
+  NormalizedSpeed`) + `Landed`/`Jumped` events so feel/audio read state without coupling to internals.
+- [x] `ProceduralSfxTests` edit-mode suite (valid mono clips, in-range samples, deterministic output).
+- [ ] Animated viewmodel (skinned arms + weapon, fire/reload/ADS clips). The placeholder
+  `WeaponViewmodel` already inherits camera bob/shake (it parents under the camera) and animates
+  hip↔ADS + fire kick; full animated arms need authored assets and are deferred.
+- [ ] Third-person rig for other players (pairs with the Phase 4 networked-player work).
+- [ ] Surface-typed footsteps/impacts (different sounds per material) — needs a surface tagging system.
 
 ### Phase 4 — Multiplayer (deferred by design)
 - Netcode for GameObjects (or chosen transport) — the Multiplayer Center package is already present.
@@ -136,6 +158,8 @@ without an interactive editor session. Both are isolated and easy to migrate lat
 1. Open **`Assets/_Project/Scenes/Playground.unity`**.
 2. Press **Play**.
    - **Move/look:** WASD + mouse (Space jump, Shift sprint, Ctrl crouch). Cursor locks on desktop.
+     The view headbobs while moving, the FOV widens while sprinting, dips on landing, and shakes on
+     fire; footsteps, gunfire, reloads, landings and hits play procedurally-generated sound.
    - **Combat:** Left-click fires, right-click aims (ADS), `R` reloads. A placeholder gun is visible.
      Crosshair + ammo + HP show on screen; shoot the green targets (grey out, respawn) or the two red
      **enemy bots** down-range — they chase and shoot back (your screen flashes red; you respawn on death).

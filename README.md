@@ -3,10 +3,13 @@
 A cross-platform, Call of Duty Mobile–style multiplayer FPS built in **Unity 6** — designed from
 day one to run on **desktop (keyboard/mouse + gamepad) and mobile (touch)** from a single codebase.
 
-> **Status:** Phases 1–2 complete. Single-player, local. Multiplayer is deliberately deferred to a
-> later phase (see [Roadmap](#roadmap)). The playground scene lets you move/look on every platform
-> and shoot a data-driven hitscan weapon (visible viewmodel, ADS, recoil, reload, ammo) at respawning
-> targets and **enemy bots that chase and shoot back**, with a crosshair + ammo + hitmarker + health HUD.
+> **Status:** Phases 1–2 complete; Phase 3 (characters & feel) in progress. Single-player, local.
+> Multiplayer is deliberately deferred to a later phase (see [Roadmap](#roadmap)). The playground
+> scene lets you move/look on every platform and shoot a data-driven hitscan weapon (visible
+> viewmodel, ADS, recoil, reload, ammo) at respawning targets and **enemy bots that chase and shoot
+> back**, with a crosshair + ammo + hitmarker + health HUD — plus **camera feel** (headbob, sprint
+> FOV kick, landing dip, recoil shake) and **procedurally-generated sound** (gunfire, footsteps,
+> reload, landings, hits).
 
 ---
 
@@ -67,7 +70,9 @@ Assets/
       Combat/  [MyShooter.Combat]   # Health / IDamageable / DamageInfo / TargetDummy
       Weapons/ [MyShooter.Weapons]  # WeaponConfig (SO) + Weapon — data-driven hitscan
       AI/      [MyShooter.AI]       # EnemyBot — senses/chases/shoots, killable + respawns
+      Audio/   [MyShooter.Audio]    # ProceduralSfx — runtime-synthesized placeholder SFX (no assets)
       Player/  [MyShooter.Player]   # FirstPersonController + PlayerWeapons + WeaponViewmodel + PlayerRespawn
+                                    #   + CameraFeel (headbob/shake/dip) + PlayerAudio (fire/steps/land/hurt)
       UI/      [MyShooter.UI]       # MobileControlsHUD + CombatHUD + Virtual{Joystick,TouchLook,Button}
     Tests/
       EditMode/ [MyShooter.Tests.EditMode]   # NUnit edit-mode tests (input + health)
@@ -82,7 +87,7 @@ CLAUDE.md                           # guidance for AI assistants working in this
 ```
 
 Each folder in brackets is its own **assembly definition** (`.asmdef`). Namespaces mirror the folders:
-`MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Combat`, `MyShooter.Weapons`, `MyShooter.Player`, `MyShooter.UI`.
+`MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Combat`, `MyShooter.Weapons`, `MyShooter.AI`, `MyShooter.Audio`, `MyShooter.Player`, `MyShooter.UI`.
 
 ### Assembly dependency graph
 
@@ -92,7 +97,8 @@ MyShooter.Input     (input abstraction)
 MyShooter.Combat    (health / damage)
 MyShooter.Weapons ──► Combat
 MyShooter.AI      ──► Combat                 (enemy bots; finds player by tag, no Player dep)
-MyShooter.Player  ──► Core, Input, Combat, Weapons
+MyShooter.Audio   (foundation: no game dependencies; runtime SFX synthesis)
+MyShooter.Player  ──► Core, Input, Combat, Weapons, Audio
 MyShooter.UI      ──► Core, Input, Combat, Weapons
 MyShooter.Tests.EditMode ──► references all of the above (Editor-only)
 ```
@@ -136,7 +142,7 @@ Both were chosen so the foundation is correct and reproducible, and both are iso
 |-------|-------|--------|
 | **1 — Foundation** | Architecture, cross-platform input, FPS controller, mobile touch UI, test scene | ✅ Done |
 | **2 — Weapons & combat** | Data-driven hitscan weapon, ADS, recoil, reload, ammo, damage/health, pooled VFX, combat HUD, targets | ✅ Done |
-| 3 — Characters & feel | Viewmodel arms, FOV kick, headbob, recoil shake, footsteps/audio | Planned |
+| 3 — Characters & feel | Camera feel (headbob, sprint FOV kick, landing dip, recoil shake) + procedural audio ✅; animated arms & third-person rig deferred | 🚧 In progress |
 | 4 — Multiplayer | Netcode for GameObjects, server-authoritative state, prediction/reconciliation, lobbies | Deferred (by design) |
 | 5 — Game modes & content | TDM / FFA / objective modes, maps, loadouts, progression, menus | Planned |
 | 6 — Mobile polish & shipping | Touch tuning, perf budgets, Android/iOS + desktop build pipelines, settings | Planned |

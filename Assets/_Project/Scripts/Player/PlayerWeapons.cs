@@ -18,6 +18,10 @@ namespace MyShooter.Player
         [SerializeField] private Weapon _weapon;
         [SerializeField] private FirstPersonController _controller;
 
+        [Header("Camera feel")]
+        [Tooltip("Degrees of FOV added while sprinting (gives a sense of speed). Suppressed while aiming.")]
+        [SerializeField] private float _sprintFovKick = 8f;
+
         private Camera _camera;
         private float _baseFieldOfView;
         private bool _firePrev;
@@ -81,7 +85,18 @@ namespace MyShooter.Player
         private void HandleAimDownSights(bool aiming)
         {
             WeaponConfig cfg = _weapon.Config;
-            float target = (aiming && cfg != null) ? cfg.AdsFieldOfView : _baseFieldOfView;
+            float target;
+            if (aiming && cfg != null)
+            {
+                target = cfg.AdsFieldOfView;
+            }
+            else
+            {
+                target = _baseFieldOfView;
+                if (_controller != null && _controller.IsSprinting)
+                    target += _sprintFovKick;
+            }
+
             float speed = cfg != null ? cfg.AdsTransitionSpeed : 12f;
             _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, target, speed * Time.deltaTime);
         }
