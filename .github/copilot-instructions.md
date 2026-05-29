@@ -1,0 +1,201 @@
+# Copilot Instructions
+
+This file provides guidance to GitHub Copilot and other AI assistants when working with code in this
+repository — a cross-platform (desktop + mobile) Call of Duty Mobile–style multiplayer FPS built in Unity 6.
+
+## Global Instructions
+
+### Documentation (always active)
+
+- Before starting any task, read **`docs/ROADMAP.md`** (architecture, phase plan, and the rationale
+  behind key decisions) and skim this file. Understand which phase the work belongs to before writing code.
+
+### Code Quality (always active)
+
+- Follow production-grade patterns used by well-built Unity games. Every implementation —
+  architecture, decoupling, naming, folder/assembly structure, performance — should reflect what
+  you'd see in a respected, maintained Unity codebase, not a tutorial project.
+- Keep gameplay decoupled from input and platform: gameplay reads the shared `InputReader`, never the
+  Input System directly and never `#if UNITY_ANDROID`-style platform branches outside `PlatformService`.
+- Mind per-frame cost: no allocations in `Update`/`FixedUpdate` hot paths, pool anything spawned
+  frequently (bullets, VFX, audio), cache component lookups in `Awake`.
+- One public `MonoBehaviour`/`ScriptableObject` per file, file name == type name (Unity requirement).
+
+### Documentation Maintenance (always active)
+
+- After any significant change (new system, new input action, architectural decision, a phase
+  completing), update **`docs/ROADMAP.md`** to reflect it — keep the phase checklist and architecture
+  overview accurate, and bump any "last updated" / status lines.
+- Keep **`README.md`** in sync when the controls table, project layout, or tech stack changes.
+- If a decision is non-obvious or a tradeoff (like the code-built input actions or runtime-built HUD),
+  document *why* in `docs/ROADMAP.md`, not just *what*.
+- **Keep `CLAUDE.md` and `.github/copilot-instructions.md` in sync.** They must be byte-identical
+  except the title line (`# CLAUDE.md` vs `# Copilot Instructions`) and the one-sentence intro under
+  it. Any change to one MUST be mirrored into the other in the same commit — they target different AI
+  assistants reading the same repo, so divergence produces inconsistent behaviour. After editing
+  either, run `diff CLAUDE.md .github/copilot-instructions.md` and confirm only the header lines differ.
+
+### Asset & Meta-File Safety (always active)
+
+- **Every asset and folder under `Assets/` must have a committed `.meta` file**, and every `.meta`
+  must have its asset. A missing or orphaned `.meta` corrupts the project for anyone who clones it.
+  When you add files, add their `.meta`; when you delete, delete the `.meta` too.
+- When authoring `.asset` / `.unity` / `.prefab` YAML by hand, only reference `fileID`s you control or
+  that are stable/known. Do **not** reference editor-generated sub-asset `fileID`s you can't predict
+  (e.g. `.inputactions` sub-assets) — that's why input actions are built in C# (see `docs/ROADMAP.md`).
+- Never edit files under `Library/`, `Temp/`, `Obj/`, `Logs/`, `Build/` — they are generated and git-ignored.
+- GUIDs in `.meta` files are identity. Never duplicate a GUID across two assets; never change an
+  existing asset's GUID (it breaks every reference to it).
+
+### Git Workflow (always active)
+
+- **Never** automatically commit or push on my behalf. Always leave staging, committing, and pushing
+  to me, or ask for explicit permission before running `git commit` or `git push`.
+- Never commit generated/ignored directories (`Library/`, `Temp/`, `Logs/`, `Build/`, `UserSettings/`).
+  The repo already has the standard Unity `.gitignore`; respect it.
+
+### Running Code / Driving the Editor (always active)
+
+- **Never** assume you can drive the Unity Editor, enter Play mode, run builds, or run test suites on
+  my behalf. I run the game and enter Play mode myself unless I explicitly ask you to.
+- There is **no Unity MCP / editor bridge exposed** to the assistant in this environment, despite the
+  `com.coplaydev.unity-mcp` package being in the manifest. Work by authoring files (C#, `.meta`,
+  scene/asset YAML).
+- **Do** verify your C# compiles after edits — the editor auto-compiles on file save. Read the result
+  from the editor log instead of guessing (see [Verifying changes](#verifying-changes)).
+- If you believe you need me to enter Play mode or run a build to validate something, **ask first**
+  and wait.
+
+---
+
+## Verifying changes
+
+The Unity Editor is usually running and auto-recompiles when files are saved. Verify a compile from
+the editor log (don't assume success):
+
+```bash
+LOG="$HOME/Library/Logs/Unity/Editor.log"      # macOS path
+
+# Each assembly produces its own DLL; a successful compile ends with a CopyFiles line per assembly:
+grep -nE "CopyFiles Library/ScriptAssemblies/MyShooter\.[A-Za-z.]+\.dll" "$LOG" | tail -6
+
+# Check for errors AFTER the latest build activity (errors in the log are cumulative/historical):
+LASTBUILD=$(grep -nE "CopyFiles Library/ScriptAssemblies/MyShooter\." "$LOG" | tail -1 | cut -d: -f1)
+awk -v n="$LASTBUILD" 'NR>n && /error CS/' "$LOG"   # empty = clean
+```
+
+- Built assemblies land in `Library/ScriptAssemblies/` — one DLL per asmdef
+  (`MyShooter.Core.dll`, `MyShooter.Input.dll`, `MyShooter.Player.dll`, `MyShooter.UI.dll`, …).
+- Recompilation can lag a few seconds after a save — poll the log.
+- Scene/asset YAML errors (bad `fileID`, wrong component type) only surface when the scene is
+  **loaded**, not at compile time — they appear in the Console as `PPtr cast failed` / similar. If you
+  hand-author scene YAML, cross-check every `fileID` reference against the anchor it points to.
+
+---
+
+## Architecture
+
+Unity 6 (`6000.4.9f1`) + URP, new Input System only (`activeInputHandler = 1`). All game-authored
+content lives under `Assets/_Project/`, split into focused **assembly definitions** that form a
+one-directional dependency graph (a DAG):
+
+```
+MyShooter.Core ───────┐   (foundation: no game deps; refs Unity.InputSystem)
+MyShooter.Input ──────┤   (input abstraction; refs Unity.InputSystem)
+                      ├──► MyShooter.Player   (gameplay; refs Core + Input)
+                      └──► MyShooter.UI       (touch HUD; refs Core + Input + Unity.InputSystem + UnityEngine.UI)
+MyShooter.Tests.EditMode ──► refs all of the above (Editor-only, NUnit)
+```
+
+**Assembly rules (keep the graph clean):**
+- Dependencies flow one way. `Core`/`Input` must never reference `Player`/`UI`. If you need shared
+  code lower down, push it into `Core`, don't add an upward reference.
+- A new gameplay feature (e.g. weapons, health, AI, networking) gets its **own** assembly
+  (`MyShooter.Weapons`, `MyShooter.Net`, …) referencing only what it needs — not a dumping ground in `Player`.
+- An assembly that needs editor-only code gets a sibling `*.Editor` asmdef (`includePlatforms: [Editor]`).
+- Tests live in `*.Tests.EditMode` / `*.Tests.PlayMode` assemblies, never mixed with runtime code.
+
+### Folders & namespaces
+
+```
+Assets/_Project/
+  Scripts/
+    Core/    PlatformService.cs       # [MyShooter.Core]    namespace MyShooter.Core
+    Input/   InputReader.cs (SO)      # [MyShooter.Input]   namespace MyShooter.GameInput
+    Player/  FirstPersonController.cs # [MyShooter.Player]  namespace MyShooter.Player
+    UI/      MobileControlsHUD.cs     # [MyShooter.UI]      namespace MyShooter.UI
+             VirtualJoystick / VirtualTouchLook / VirtualButton
+  Tests/
+    EditMode/ InputReaderTests.cs     # [MyShooter.Tests.EditMode]
+  Settings/  InputReader.asset        # shared SO instance, referenced by player + HUD by GUID
+  Scenes/    Playground.unity         # Phase 1 test level
+```
+
+### Input flow (the heart of "works on desktop and mobile")
+
+```
+Keyboard/Mouse ─┐
+Gamepad        ─┼─► Unity Input System ─┐
+                                         ├─► InputReader ─► gameplay (FirstPersonController)
+On-screen touch UI ─► Virtual* API ─────┘
+```
+
+- `InputReader` is a `ScriptableObject` — the single source of truth. Gameplay reads properties
+  (`MoveInput`, `LookInput`, `SprintHeld`, `FireHeld`, …) and subscribes to events (`JumpPerformed`,
+  `ReloadPerformed`). It never exposes raw `InputAction`s to gameplay.
+- The action set (keyboard/mouse + gamepad bindings) is **built in C#** in `InputReader.BuildActions`.
+  Migration path to a `.inputactions` asset is documented in `docs/ROADMAP.md`; the public API
+  wouldn't change.
+- Touch input is layered on via the `SetVirtual*` / `TriggerVirtual*` methods, driven by the on-screen
+  HUD. It is independent of any specific input device.
+- New input (e.g. a weapon-swap action in Phase 2): add the action + bindings in `BuildActions`,
+  expose a property/event on `InputReader`, and (if needed on mobile) add a control in `MobileControlsHUD`.
+  **Do not** read input anywhere else.
+
+### Player
+
+- `FirstPersonController` uses a `CharacterController` (kinematic, deterministic — the standard FPS
+  choice). Yaw is applied to the body, pitch to the camera child (keeps the collider upright and is
+  the split netcode expects in Phase 4).
+- It auto-resolves its camera from children and reads everything through the injected `InputReader`.
+
+### Mobile UI
+
+- `MobileControlsHUD` builds the canvas, joystick, look pad, and buttons **at runtime**, and only when
+  `PlatformService.ShouldUseTouchControls` is true (or the `Always Show` flag is set for editor preview).
+- `VirtualJoystick` → movement, `VirtualTouchLook` → look delta, `VirtualButton` → held or momentary
+  actions. All feed `InputReader`.
+
+---
+
+## Phases
+
+Work is organised into phases (see `docs/ROADMAP.md` for the full plan):
+
+1. **Foundation** ✅ — architecture, cross-platform input, FPS controller, mobile HUD, test scene.
+2. Weapons & combat — weapon base, ADS, recoil, reload, ammo, damage/health, hitmarkers.
+3. Characters & feel — viewmodel, FOV kick, headbob, recoil shake, footsteps/audio.
+4. Multiplayer (deferred) — Netcode for GameObjects, server-authoritative state, prediction/reconciliation.
+5. Game modes & content — TDM/FFA/objective, maps, loadouts, progression, menus.
+6. Mobile polish & shipping — touch tuning, perf budgets, build pipelines, settings.
+
+**Multiplayer is deliberately deferred**, but keep code netcode-friendly: separate input from state,
+prefer authoritative-friendly patterns, don't bake assumptions of a single local player into core systems.
+
+---
+
+## Key conventions
+
+- **Decoupling:** gameplay ← `InputReader` (never the Input System directly); platform checks ←
+  `PlatformService` (never scattered `#if`/`Application.platform`).
+- **Data-driven:** Phase 2+ — weapons, characters, and tunables should be `ScriptableObject` configs,
+  not hardcoded fields, so design can iterate without code changes.
+- **Pooling:** anything spawned frequently (projectiles, impact VFX, shell casings, audio one-shots)
+  must be pooled, not `Instantiate`/`Destroy`d per use.
+- **Assemblies:** the project is split into focused assemblies forming a DAG (see Architecture). Add a
+  new assembly per new feature area rather than growing one; never introduce an upward/circular
+  reference. Run tests via **Window → General → Test Runner** (EditMode tab).
+- **Naming:** PascalCase types/methods/properties; `_camelCase` for private serialized/instance fields
+  (matches existing code); namespaces mirror folders under `MyShooter.*`.
+- **Editor noise:** scene/asset references are validated at load — keep the Console clean; a recurring
+  per-frame error (e.g. `PPtr cast failed`) means a bad reference in a scene/asset and must be fixed.

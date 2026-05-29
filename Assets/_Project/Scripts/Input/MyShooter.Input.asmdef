@@ -1,9 +1,8 @@
 {
-    "name": "MyShooter.Runtime",
-    "rootNamespace": "MyShooter",
+    "name": "MyShooter.Input",
+    "rootNamespace": "MyShooter.GameInput",
     "references": [
-        "Unity.InputSystem",
-        "UnityEngine.UI"
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

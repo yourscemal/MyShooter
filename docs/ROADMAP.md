@@ -8,18 +8,33 @@ Built on Unity 6 (6000.4.x) + URP + the new Input System.
 ## Architecture overview
 
 ```
-Assets/
-  _Project/                     # all game-specific content (underscore sorts it to the top)
-    MyShooter.Runtime.asmdef     # runtime assembly (refs Unity.InputSystem, UnityEngine.UI)
-    Scripts/
-      Core/   PlatformService     # device/platform queries (touch vs desktop)
-      Input/  InputReader (SO)     # single cross-platform input source of truth
-      Player/ FirstPersonController# CharacterController movement + look
-      UI/     MobileControlsHUD    # runtime-built on-screen touch controls
-              VirtualJoystick / VirtualTouchLook / VirtualButton
-    Settings/ InputReader.asset    # shared input asset referenced by player + HUD
-    Scenes/   Playground.unity     # Phase 1 test level
+Assets/_Project/
+  Scripts/
+    Core/    [MyShooter.Core]      PlatformService      # device/platform queries (touch vs desktop)
+    Input/   [MyShooter.Input]     InputReader (SO)     # single cross-platform input source of truth
+    Player/  [MyShooter.Player]    FirstPersonController# CharacterController movement + look
+    UI/      [MyShooter.UI]        MobileControlsHUD    # runtime-built on-screen touch controls
+                                   VirtualJoystick / VirtualTouchLook / VirtualButton
+  Tests/
+    EditMode/[MyShooter.Tests.EditMode] InputReaderTests # NUnit edit-mode tests
+  Settings/  InputReader.asset     # shared input asset referenced by player + HUD
+  Scenes/    Playground.unity      # Phase 1 test level
 ```
+
+Each `[bracketed]` folder is its own **assembly definition** (`.asmdef`). They form a one-directional
+dependency graph (DAG):
+
+```
+MyShooter.Core ───────┐   (foundation: no game deps)
+MyShooter.Input ──────┤   (input abstraction)
+                      ├──► MyShooter.Player   (gameplay — future: Weapons, Health, Net, …)
+                      └──► MyShooter.UI       (touch HUD)
+MyShooter.Tests.EditMode ──► references all of the above (Editor-only)
+```
+
+This is how larger Unity codebases are structured: small single-responsibility assemblies, dependencies
+flowing one way, so compile times stay low, boundaries are enforced by the compiler (Core *cannot*
+depend on UI), and new features (`MyShooter.Weapons`, `MyShooter.Net`) get clean isolated homes.
 
 **Namespaces:** `MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Player`, `MyShooter.UI`.
 
@@ -69,11 +84,12 @@ without an interactive editor session. Both are isolated and easy to migrate lat
 ## Phases
 
 ### ✅ Phase 1 — Foundation (this milestone)
-- [x] Project architecture: folders, assembly definition, namespaces, scene organisation.
+- [x] Project architecture: folders, **layered assembly graph** (Core/Input/Player/UI + Tests), namespaces, scene organisation.
 - [x] Cross-platform input: code-built action set (KBM + gamepad + touch) + device detection.
 - [x] First-person controller: walk / sprint / crouch / jump / gravity / ground check / look.
 - [x] Mobile touch UI: virtual joystick, look pad, action buttons (auto-shown on touch devices).
 - [x] `Playground` test scene + build-settings entry.
+- [x] Edit-mode test suite (`MyShooter.Tests.EditMode`) covering the input layer's contract.
 
 ### Phase 2 — Weapons & combat
 - Weapon base (hitscan + projectile), ADS, recoil, reload, ammo.

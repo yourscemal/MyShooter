@@ -1,5 +1,9 @@
 ﻿<Solution>
   <Project Path="Assembly-CSharp-Editor.csproj" />
-  <Project Path="MyShooter.Runtime.csproj" />
+  <Project Path="MyShooter.UI.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
+  <Project Path="MyShooter.Player.csproj" />
+  <Project Path="MyShooter.Tests.EditMode.csproj" />
+  <Project Path="MyShooter.Core.csproj" />
+  <Project Path="MyShooter.Input.csproj" />
 </Solution>

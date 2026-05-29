@@ -1,0 +1,148 @@
+# MyShooter
+
+A cross-platform, Call of Duty Mobile–style multiplayer FPS built in **Unity 6** — designed from
+day one to run on **desktop (keyboard/mouse + gamepad) and mobile (touch)** from a single codebase.
+
+> **Status:** Phase 1 (Foundation) complete. Single-player, local. Multiplayer is deliberately
+> deferred to a later phase (see [Roadmap](#roadmap)). The project currently boots into a
+> playground scene where you can walk, look, sprint, crouch, and jump on every platform.
+
+---
+
+## Tech stack
+
+| Area | Choice |
+|------|--------|
+| Engine | Unity `6000.4.9f1` (Unity 6.4) |
+| Render pipeline | Universal Render Pipeline (URP) 17.4 — separate PC + Mobile quality assets |
+| Input | Unity Input System 1.19 (`activeInputHandler = 1`, new system only) |
+| UI | uGUI (runtime-built touch HUD) |
+| Navigation | AI Navigation 2.0 (for later AI phases) |
+| Multiplayer (later) | Multiplayer Center package present; Netcode for GameObjects planned |
+| Language | C# across focused assemblies (`MyShooter.Core`, `.Input`, `.Player`, `.UI`, `.Tests.EditMode`) |
+| Tests | Unity Test Framework (NUnit) — edit-mode tests for the input layer |
+
+---
+
+## Getting started
+
+### Prerequisites
+- **Unity 6000.4.9f1** (install via Unity Hub — match the version exactly to avoid asset upgrades).
+- macOS, Windows, or Linux for the editor.
+
+### Run it
+1. Clone the repo and open the folder in **Unity Hub → Add → Open**.
+2. Let Unity import (first import builds the `Library/`, which is git-ignored).
+3. Open **`Assets/_Project/Scenes/Playground.unity`**.
+4. Press **Play**.
+
+### Controls
+
+| Action | Keyboard & Mouse | Gamepad | Touch |
+|--------|------------------|---------|-------|
+| Move | `WASD` / Arrows | Left stick | Left virtual joystick |
+| Look | Mouse | Right stick | Right-half drag |
+| Jump | `Space` | A / Cross | Button |
+| Sprint | `Left Shift` | L3 | Button |
+| Crouch | `Left Ctrl` | B / Circle | Button |
+| Fire | `LMB` | RT | Button |
+| Aim | `RMB` | LT | Button |
+| Reload | `R` | X / Square | Button |
+
+> **Preview the mobile touch HUD on desktop:** select `GameSystems` in the Hierarchy and tick
+> **Always Show** on the `Mobile Controls HUD` component, then press Play. On real touch devices
+> the HUD appears automatically and is hidden on desktop.
+
+---
+
+## Project layout
+
+```
+Assets/
+  _Project/                       # all game-authored content (underscore keeps it sorted to the top)
+    Scripts/
+      Core/   [MyShooter.Core]      # PlatformService — device/platform queries (touch vs desktop)
+      Input/  [MyShooter.Input]     # InputReader (SO) — the single cross-platform input source
+      Player/ [MyShooter.Player]    # FirstPersonController — CharacterController movement + look
+      UI/     [MyShooter.UI]        # MobileControlsHUD + Virtual{Joystick,TouchLook,Button}
+    Tests/
+      EditMode/ [MyShooter.Tests.EditMode]   # NUnit edit-mode tests
+    Settings/ InputReader.asset      # shared input asset referenced by player + HUD
+    Scenes/   Playground.unity       # Phase 1 test level
+  Materials/                        # Red / Gray test materials
+  Settings/                         # URP pipeline + renderer assets (template)
+docs/
+  ROADMAP.md                        # phased plan + architecture decisions
+CLAUDE.md                           # guidance for AI assistants working in this repo
+```
+
+Each folder in brackets is its own **assembly definition** (`.asmdef`). Namespaces mirror the folders:
+`MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Player`, `MyShooter.UI`.
+
+### Assembly dependency graph
+
+```
+MyShooter.Core ───────┐   (foundation: no game dependencies)
+MyShooter.Input ──────┤   (input abstraction)
+                      ├──► MyShooter.Player   (gameplay — later: Weapons, Health, …)
+                      └──► MyShooter.UI       (touch HUD)
+MyShooter.Tests.EditMode ──► references all of the above (Editor-only)
+```
+
+Dependencies flow one direction (a DAG): `Core`/`Input` know nothing about `Player`/`UI`. This keeps
+compile times down, makes boundaries explicit (the UI literally cannot be referenced by core systems),
+and gives future features (`Weapons`, `Health`, `Net`) clean, isolated homes.
+
+---
+
+## How input works (the core of "one codebase, every platform")
+
+```
+Keyboard / Mouse ─┐
+Gamepad          ─┼─► Unity Input System ─┐
+                                           ├─► InputReader ─► FirstPersonController
+On-screen touch UI ─► Virtual* API ───────┘        ▲
+                                                   └─ MobileControlsHUD feeds touch input
+```
+
+Gameplay code **never** branches on platform or talks to the Input System directly. It reads simple
+properties (`MoveInput`, `LookInput`, `FireHeld`, …) and subscribes to events (`JumpPerformed`,
+`ReloadPerformed`) on a single shared `InputReader` ScriptableObject. Two providers feed it
+transparently — the Input System (keyboard/mouse + gamepad) and the on-screen touch HUD — so the same
+`FirstPersonController` runs identically everywhere.
+
+### Two deliberate Phase 1 decisions
+Both were chosen so the foundation is correct and reproducible, and both are isolated behind the
+`InputReader` API so later migration touches no gameplay code (full detail in `docs/ROADMAP.md`):
+
+1. **Input actions are built in C#** (not a `.inputactions` asset) — avoids depending on
+   editor-generated asset GUIDs.
+2. **The mobile HUD is constructed at runtime** (not an authored prefab) — keeps it dependency-free
+   and restyleable in one place.
+
+---
+
+## Roadmap
+
+| Phase | Scope | Status |
+|-------|-------|--------|
+| **1 — Foundation** | Architecture, cross-platform input, FPS controller, mobile touch UI, test scene | ✅ Done |
+| 2 — Weapons & combat | Weapon base (hitscan/projectile), ADS, recoil, reload, ammo, damage/health, hitmarkers | Planned |
+| 3 — Characters & feel | Viewmodel arms, FOV kick, headbob, recoil shake, footsteps/audio | Planned |
+| 4 — Multiplayer | Netcode for GameObjects, server-authoritative state, prediction/reconciliation, lobbies | Deferred (by design) |
+| 5 — Game modes & content | TDM / FFA / objective modes, maps, loadouts, progression, menus | Planned |
+| 6 — Mobile polish & shipping | Touch tuning, perf budgets, Android/iOS + desktop build pipelines, settings | Planned |
+
+Full detail, including per-phase tasks and architecture notes, lives in **[`docs/ROADMAP.md`](docs/ROADMAP.md)**.
+
+---
+
+## Contributing / working in this repo
+
+If you use an AI coding assistant (Claude Code, Copilot, etc.), read **[`CLAUDE.md`](CLAUDE.md)** — it
+captures the conventions, the build/verify workflow, and the rules this project is held to.
+
+The short version:
+- Follow production-grade Unity patterns; keep input decoupled from gameplay via `InputReader`.
+- Every asset needs its `.meta` committed; never commit `Library/`, `Temp/`, `Logs/`, `Build/`.
+- Keep `docs/ROADMAP.md` current when you make an architectural change.
