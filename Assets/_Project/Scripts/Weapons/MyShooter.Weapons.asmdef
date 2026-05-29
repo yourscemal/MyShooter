@@ -1,0 +1,16 @@
+{
+    "name": "MyShooter.Weapons",
+    "rootNamespace": "MyShooter.Weapons",
+    "references": [
+        "MyShooter.Combat"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

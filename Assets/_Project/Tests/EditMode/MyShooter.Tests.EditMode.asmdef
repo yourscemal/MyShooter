@@ -4,6 +4,8 @@
     "references": [
         "MyShooter.Core",
         "MyShooter.Input",
+        "MyShooter.Combat",
+        "MyShooter.Weapons",
         "MyShooter.Player",
         "MyShooter.UI",
         "UnityEngine.TestRunner",

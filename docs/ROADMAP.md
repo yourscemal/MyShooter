@@ -12,31 +12,37 @@ Assets/_Project/
   Scripts/
     Core/    [MyShooter.Core]      PlatformService      # device/platform queries (touch vs desktop)
     Input/   [MyShooter.Input]     InputReader (SO)     # single cross-platform input source of truth
-    Player/  [MyShooter.Player]    FirstPersonController# CharacterController movement + look
-    UI/      [MyShooter.UI]        MobileControlsHUD    # runtime-built on-screen touch controls
-                                   VirtualJoystick / VirtualTouchLook / VirtualButton
+    Combat/  [MyShooter.Combat]    Health / IDamageable / DamageInfo / TargetDummy
+    Weapons/ [MyShooter.Weapons]   WeaponConfig (SO) / Weapon  # data-driven hitscan weapon
+    AI/      [MyShooter.AI]        EnemyBot  # senses / chases / shoots back, killable + respawns
+    Player/  [MyShooter.Player]    FirstPersonController / PlayerWeapons / WeaponViewmodel / PlayerRespawn
+    UI/      [MyShooter.UI]        MobileControlsHUD / CombatHUD / Virtual{Joystick,TouchLook,Button}
   Tests/
-    EditMode/[MyShooter.Tests.EditMode] InputReaderTests # NUnit edit-mode tests
+    EditMode/[MyShooter.Tests.EditMode] InputReaderTests / HealthTests  # NUnit edit-mode tests
   Settings/  InputReader.asset     # shared input asset referenced by player + HUD
-  Scenes/    Playground.unity      # Phase 1 test level
+             Weapons/AssaultRifle.asset  # WeaponConfig instance
+  Scenes/    Playground.unity      # Phase 1/2 test level
 ```
 
 Each `[bracketed]` folder is its own **assembly definition** (`.asmdef`). They form a one-directional
 dependency graph (DAG):
 
 ```
-MyShooter.Core ───────┐   (foundation: no game deps)
-MyShooter.Input ──────┤   (input abstraction)
-                      ├──► MyShooter.Player   (gameplay — future: Weapons, Health, Net, …)
-                      └──► MyShooter.UI       (touch HUD)
+MyShooter.Core      (foundation: no game deps)
+MyShooter.Input     (input abstraction)
+MyShooter.Combat    (health/damage)
+MyShooter.Weapons ──► Combat
+MyShooter.AI      ──► Combat                 (enemy bots; finds player by tag, no Player dep)
+MyShooter.Player  ──► Core, Input, Combat, Weapons
+MyShooter.UI      ──► Core, Input, Combat, Weapons
 MyShooter.Tests.EditMode ──► references all of the above (Editor-only)
 ```
 
 This is how larger Unity codebases are structured: small single-responsibility assemblies, dependencies
 flowing one way, so compile times stay low, boundaries are enforced by the compiler (Core *cannot*
-depend on UI), and new features (`MyShooter.Weapons`, `MyShooter.Net`) get clean isolated homes.
+depend on UI), and new features (`MyShooter.Net`, AI) get clean isolated homes.
 
-**Namespaces:** `MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Player`, `MyShooter.UI`.
+**Namespaces:** `MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Combat`, `MyShooter.Weapons`, `MyShooter.Player`, `MyShooter.UI`.
 
 ### Input flow (the heart of "works on desktop and mobile")
 
@@ -91,10 +97,20 @@ without an interactive editor session. Both are isolated and easy to migrate lat
 - [x] `Playground` test scene + build-settings entry.
 - [x] Edit-mode test suite (`MyShooter.Tests.EditMode`) covering the input layer's contract.
 
-### Phase 2 — Weapons & combat
-- Weapon base (hitscan + projectile), ADS, recoil, reload, ammo.
-- Raycast hit detection, damage/health system, hitmarkers, crosshair.
-- Object-pooled VFX/SFX. Input already exposes Fire / Aim / Reload.
+### ✅ Phase 2 — Weapons & combat (this milestone)
+- [x] `MyShooter.Combat` assembly: `IDamageable`, `DamageInfo`, `Health`, `TargetDummy`.
+- [x] `MyShooter.Weapons` assembly: data-driven `WeaponConfig` (SO) + runtime `Weapon` (hitscan).
+- [x] Hitscan raycast → `IDamageable` damage; fire rate, semi/auto fire modes.
+- [x] Ammo + reload (magazine/reserve), aim-down-sights FOV, per-shot recoil with recovery.
+- [x] Object-pooled tracers + impacts (`UnityEngine.Pool`).
+- [x] `CombatHUD`: crosshair, ammo readout, hitmarker (all platforms).
+- [x] `PlayerWeapons` wires `InputReader` Fire/Aim/Reload → weapon + camera recoil/FOV.
+- [x] Three respawning shooting-range targets in `Playground`.
+- [x] `HealthTests` edit-mode suite.
+- [x] **Enemy bots** (`MyShooter.AI`): line-of-sight sensing, chase, hitscan return fire, killable + respawn.
+- [x] **Player survivability:** player `Health` + `PlayerRespawn`; HUD health readout + red damage flash.
+- [x] **Placeholder weapon viewmodel** (`WeaponViewmodel`) with hip↔ADS pose + fire kick (proper animated arms come in Phase 3).
+- [ ] Deferred to later: projectile (non-hitscan) weapons, audio/SFX, muzzle flash, weapon switching, NavMesh pathfinding for bots.
 
 ### Phase 3 — Characters & feel
 - Animated viewmodel (arms + weapon), third-person rig for other players.
@@ -116,10 +132,15 @@ without an interactive editor session. Both are isolated and easy to migrate lat
 
 ---
 
-## How to run Phase 1
+## How to run
 1. Open **`Assets/_Project/Scenes/Playground.unity`**.
 2. Press **Play**.
-   - **Desktop:** mouse looks, WASD moves, Space jumps, Shift sprints, Ctrl crouches. Cursor locks.
-   - **Mobile / Device Simulator:** the touch HUD appears automatically.
+   - **Move/look:** WASD + mouse (Space jump, Shift sprint, Ctrl crouch). Cursor locks on desktop.
+   - **Combat:** Left-click fires, right-click aims (ADS), `R` reloads. A placeholder gun is visible.
+     Crosshair + ammo + HP show on screen; shoot the green targets (grey out, respawn) or the two red
+     **enemy bots** down-range — they chase and shoot back (your screen flashes red; you respawn on death).
+     A hitmarker flashes when you connect.
+   - **Mobile / Device Simulator:** the touch HUD appears automatically (fire/aim/reload buttons included).
    - To preview the touch HUD on desktop, tick **`Always Show`** on the `MobileControlsHUD`
      component (on the `GameSystems` object), or set `PlatformService.ForceTouchControls = true`.
+3. Run the tests via **Window → General → Test Runner → EditMode → Run All**.

@@ -1,0 +1,89 @@
+using MyShooter.GameInput;
+using MyShooter.Weapons;
+using UnityEngine;
+
+namespace MyShooter.Player
+{
+    /// <summary>
+    /// Bridges player input to the equipped <see cref="Weapon"/>: translates Fire/Aim/Reload from the
+    /// shared <see cref="InputReader"/> into weapon calls, applies the weapon's recoil to the camera
+    /// via <see cref="FirstPersonController"/>, and drives aim-down-sights FOV. Lives in the Player
+    /// assembly because it is the player-specific composition of input + weapon + camera; the
+    /// <see cref="Weapon"/> itself stays input-agnostic and reusable (e.g. for AI later).
+    /// </summary>
+    [RequireComponent(typeof(FirstPersonController))]
+    public class PlayerWeapons : MonoBehaviour
+    {
+        [SerializeField] private InputReader _input;
+        [SerializeField] private Weapon _weapon;
+        [SerializeField] private FirstPersonController _controller;
+
+        private Camera _camera;
+        private float _baseFieldOfView;
+        private bool _firePrev;
+
+        private void Awake()
+        {
+            if (_controller == null)
+                _controller = GetComponent<FirstPersonController>();
+            _camera = GetComponentInChildren<Camera>();
+            if (_camera != null)
+                _baseFieldOfView = _camera.fieldOfView;
+        }
+
+        private void OnEnable()
+        {
+            if (_input != null)
+                _input.ReloadPerformed += OnReload;
+        }
+
+        private void OnDisable()
+        {
+            if (_input != null)
+                _input.ReloadPerformed -= OnReload;
+        }
+
+        private void OnReload()
+        {
+            if (_weapon != null)
+                _weapon.Reload();
+        }
+
+        private void Update()
+        {
+            if (_weapon == null || _camera == null || _input == null)
+                return;
+
+            bool aiming = _input.AimHeld;
+            HandleAimDownSights(aiming);
+            HandleFire(aiming);
+        }
+
+        private void HandleFire(bool aiming)
+        {
+            bool fireHeld = _input.FireHeld;
+            bool automatic = _weapon.Config != null && _weapon.Config.FireMode == FireMode.Auto;
+            bool shootThisFrame = automatic ? fireHeld : (fireHeld && !_firePrev);
+            _firePrev = fireHeld;
+
+            if (!shootThisFrame)
+                return;
+
+            Transform view = _camera.transform;
+            if (_weapon.TryFire(view.position, view.forward, aiming) && _controller != null)
+            {
+                WeaponConfig cfg = _weapon.Config;
+                float horizontal = Random.Range(-cfg.RecoilHorizontal, cfg.RecoilHorizontal);
+                _controller.AddRecoil(new Vector2(horizontal, cfg.RecoilVertical), cfg.RecoilRecoverySpeed);
+            }
+        }
+
+        private void HandleAimDownSights(bool aiming)
+        {
+            WeaponConfig cfg = _weapon.Config;
+            float target = (aiming && cfg != null) ? cfg.AdsFieldOfView : _baseFieldOfView;
+            float speed = cfg != null ? cfg.AdsTransitionSpeed : 12f;
+            _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, target, speed * Time.deltaTime);
+        }
+    }
+}

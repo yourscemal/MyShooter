@@ -3,9 +3,10 @@
 A cross-platform, Call of Duty Mobile–style multiplayer FPS built in **Unity 6** — designed from
 day one to run on **desktop (keyboard/mouse + gamepad) and mobile (touch)** from a single codebase.
 
-> **Status:** Phase 1 (Foundation) complete. Single-player, local. Multiplayer is deliberately
-> deferred to a later phase (see [Roadmap](#roadmap)). The project currently boots into a
-> playground scene where you can walk, look, sprint, crouch, and jump on every platform.
+> **Status:** Phases 1–2 complete. Single-player, local. Multiplayer is deliberately deferred to a
+> later phase (see [Roadmap](#roadmap)). The playground scene lets you move/look on every platform
+> and shoot a data-driven hitscan weapon (visible viewmodel, ADS, recoil, reload, ammo) at respawning
+> targets and **enemy bots that chase and shoot back**, with a crosshair + ammo + hitmarker + health HUD.
 
 ---
 
@@ -61,14 +62,18 @@ day one to run on **desktop (keyboard/mouse + gamepad) and mobile (touch)** from
 Assets/
   _Project/                       # all game-authored content (underscore keeps it sorted to the top)
     Scripts/
-      Core/   [MyShooter.Core]      # PlatformService — device/platform queries (touch vs desktop)
-      Input/  [MyShooter.Input]     # InputReader (SO) — the single cross-platform input source
-      Player/ [MyShooter.Player]    # FirstPersonController — CharacterController movement + look
-      UI/     [MyShooter.UI]        # MobileControlsHUD + Virtual{Joystick,TouchLook,Button}
+      Core/    [MyShooter.Core]     # PlatformService — device/platform queries (touch vs desktop)
+      Input/   [MyShooter.Input]    # InputReader (SO) — the single cross-platform input source
+      Combat/  [MyShooter.Combat]   # Health / IDamageable / DamageInfo / TargetDummy
+      Weapons/ [MyShooter.Weapons]  # WeaponConfig (SO) + Weapon — data-driven hitscan
+      AI/      [MyShooter.AI]       # EnemyBot — senses/chases/shoots, killable + respawns
+      Player/  [MyShooter.Player]   # FirstPersonController + PlayerWeapons + WeaponViewmodel + PlayerRespawn
+      UI/      [MyShooter.UI]       # MobileControlsHUD + CombatHUD + Virtual{Joystick,TouchLook,Button}
     Tests/
-      EditMode/ [MyShooter.Tests.EditMode]   # NUnit edit-mode tests
+      EditMode/ [MyShooter.Tests.EditMode]   # NUnit edit-mode tests (input + health)
     Settings/ InputReader.asset      # shared input asset referenced by player + HUD
-    Scenes/   Playground.unity       # Phase 1 test level
+              Weapons/AssaultRifle.asset    # WeaponConfig instance
+    Scenes/   Playground.unity       # Phase 1/2 test level (player, weapon, targets)
   Materials/                        # Red / Gray test materials
   Settings/                         # URP pipeline + renderer assets (template)
 docs/
@@ -77,21 +82,24 @@ CLAUDE.md                           # guidance for AI assistants working in this
 ```
 
 Each folder in brackets is its own **assembly definition** (`.asmdef`). Namespaces mirror the folders:
-`MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Player`, `MyShooter.UI`.
+`MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Combat`, `MyShooter.Weapons`, `MyShooter.Player`, `MyShooter.UI`.
 
 ### Assembly dependency graph
 
 ```
-MyShooter.Core ───────┐   (foundation: no game dependencies)
-MyShooter.Input ──────┤   (input abstraction)
-                      ├──► MyShooter.Player   (gameplay — later: Weapons, Health, …)
-                      └──► MyShooter.UI       (touch HUD)
+MyShooter.Core      (foundation: no game dependencies)
+MyShooter.Input     (input abstraction)
+MyShooter.Combat    (health / damage)
+MyShooter.Weapons ──► Combat
+MyShooter.AI      ──► Combat                 (enemy bots; finds player by tag, no Player dep)
+MyShooter.Player  ──► Core, Input, Combat, Weapons
+MyShooter.UI      ──► Core, Input, Combat, Weapons
 MyShooter.Tests.EditMode ──► references all of the above (Editor-only)
 ```
 
-Dependencies flow one direction (a DAG): `Core`/`Input` know nothing about `Player`/`UI`. This keeps
-compile times down, makes boundaries explicit (the UI literally cannot be referenced by core systems),
-and gives future features (`Weapons`, `Health`, `Net`) clean, isolated homes.
+Dependencies flow one direction (a DAG): `Core`/`Input`/`Combat`/`AI` know nothing about `Player`/`UI`.
+This keeps compile times down, makes boundaries explicit (the UI literally cannot be referenced by core
+systems), and gives future features (`Net`) clean, isolated homes.
 
 ---
 
@@ -127,7 +135,7 @@ Both were chosen so the foundation is correct and reproducible, and both are iso
 | Phase | Scope | Status |
 |-------|-------|--------|
 | **1 — Foundation** | Architecture, cross-platform input, FPS controller, mobile touch UI, test scene | ✅ Done |
-| 2 — Weapons & combat | Weapon base (hitscan/projectile), ADS, recoil, reload, ammo, damage/health, hitmarkers | Planned |
+| **2 — Weapons & combat** | Data-driven hitscan weapon, ADS, recoil, reload, ammo, damage/health, pooled VFX, combat HUD, targets | ✅ Done |
 | 3 — Characters & feel | Viewmodel arms, FOV kick, headbob, recoil shake, footsteps/audio | Planned |
 | 4 — Multiplayer | Netcode for GameObjects, server-authoritative state, prediction/reconciliation, lobbies | Deferred (by design) |
 | 5 — Game modes & content | TDM / FFA / objective modes, maps, loadouts, progression, menus | Planned |

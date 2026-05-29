@@ -1,0 +1,205 @@
+using System;
+using System.Collections;
+using MyShooter.Combat;
+using UnityEngine;
+using UnityEngine.Pool;
+using UnityEngine.Rendering;
+
+namespace MyShooter.Weapons
+{
+    /// <summary>
+    /// Runtime weapon: owns mutable firing state (ammo, timers) and performs hitscan shots driven by
+    /// its <see cref="WeaponConfig"/>. It knows nothing about input or the camera — a caller (e.g.
+    /// <c>PlayerWeapons</c>) supplies the ray origin/direction and decides when to fire. Damage is
+    /// applied through <see cref="IDamageable"/>, and tracer/impact visuals are pooled to avoid GC.
+    /// </summary>
+    public class Weapon : MonoBehaviour
+    {
+        [SerializeField] private WeaponConfig _config;
+        [Tooltip("Visual origin of tracers. Falls back to the shot origin if unset.")]
+        [SerializeField] private Transform _muzzle;
+
+        public WeaponConfig Config => _config;
+        public int Magazine { get; private set; }
+        public int Reserve { get; private set; }
+        public bool IsReloading { get; private set; }
+
+        public event Action<int, int> AmmoChanged;   // (magazine, reserve)
+        public event Action Fired;
+        public event Action<bool> HitRegistered;       // true when a damageable was hit
+        public event Action ReloadStarted;
+        public event Action ReloadFinished;
+
+        private float _nextFireTime;
+        private ObjectPool<LineRenderer> _tracerPool;
+        private ObjectPool<Transform> _impactPool;
+        private Material _tracerMaterial;
+        private Material _impactMaterial;
+
+        private void Awake()
+        {
+            if (_config != null)
+            {
+                Magazine = _config.MagazineSize;
+                Reserve = _config.ReserveAmmo;
+            }
+
+            _tracerMaterial = MakeUnlitMaterial(new Color(1f, 0.85f, 0.4f, 1f));
+            _impactMaterial = MakeUnlitMaterial(new Color(0.1f, 0.1f, 0.1f, 1f));
+
+            _tracerPool = new ObjectPool<LineRenderer>(
+                CreateTracer, t => t.gameObject.SetActive(true), t => t.gameObject.SetActive(false),
+                t => { if (t != null) Destroy(t.gameObject); }, false, 8, 32);
+            _impactPool = new ObjectPool<Transform>(
+                CreateImpact, t => t.gameObject.SetActive(true), t => t.gameObject.SetActive(false),
+                t => { if (t != null) Destroy(t.gameObject); }, false, 8, 32);
+        }
+
+        private void Start() => AmmoChanged?.Invoke(Magazine, Reserve);
+
+        /// <summary>
+        /// Attempts to fire one round along the given ray. Returns true if a shot actually went off
+        /// (respects fire rate, ammo, and reload state). <paramref name="aiming"/> tightens spread.
+        /// </summary>
+        public bool TryFire(Vector3 origin, Vector3 direction, bool aiming)
+        {
+            if (_config == null || IsReloading || Time.time < _nextFireTime || Magazine <= 0)
+                return false;
+
+            _nextFireTime = Time.time + _config.SecondsBetweenShots;
+            Magazine--;
+            AmmoChanged?.Invoke(Magazine, Reserve);
+
+            float spread = _config.SpreadDegrees * (aiming ? _config.AdsSpreadMultiplier : 1f);
+            Vector3 dir = ApplySpread(direction, spread);
+            Vector3 endPoint = origin + dir * _config.Range;
+            bool hitDamageable = false;
+
+            if (Physics.Raycast(origin, dir, out RaycastHit hit, _config.Range, _config.HitMask, QueryTriggerInteraction.Ignore))
+            {
+                endPoint = hit.point;
+                var damageable = hit.collider.GetComponentInParent<IDamageable>();
+                if (damageable != null && damageable.IsAlive)
+                {
+                    damageable.TakeDamage(new DamageInfo(_config.Damage, hit.point, hit.normal, dir, gameObject));
+                    hitDamageable = true;
+                }
+                SpawnImpact(hit.point, hit.normal);
+            }
+
+            SpawnTracer(_muzzle != null ? _muzzle.position : origin, endPoint);
+            Fired?.Invoke();
+            HitRegistered?.Invoke(hitDamageable);
+            return true;
+        }
+
+        public void Reload()
+        {
+            if (_config == null || IsReloading) return;
+            if (Magazine >= _config.MagazineSize || Reserve <= 0) return;
+            StartCoroutine(ReloadRoutine());
+        }
+
+        private IEnumerator ReloadRoutine()
+        {
+            IsReloading = true;
+            ReloadStarted?.Invoke();
+
+            yield return new WaitForSeconds(_config.ReloadTime);
+
+            int needed = _config.MagazineSize - Magazine;
+            int taken = Mathf.Min(needed, Reserve);
+            Magazine += taken;
+            Reserve -= taken;
+
+            IsReloading = false;
+            AmmoChanged?.Invoke(Magazine, Reserve);
+            ReloadFinished?.Invoke();
+        }
+
+        private static Vector3 ApplySpread(Vector3 direction, float degrees)
+        {
+            if (degrees <= 0f)
+                return direction;
+            float yaw = UnityEngine.Random.Range(-degrees, degrees);
+            float pitch = UnityEngine.Random.Range(-degrees, degrees);
+            return Quaternion.AngleAxis(yaw, Vector3.up) * Quaternion.AngleAxis(pitch, Vector3.right) * direction;
+        }
+
+        // ---- pooled visuals --------------------------------------------------------------
+
+        private static Material MakeUnlitMaterial(Color color)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+                shader = Shader.Find("Unlit/Color");
+            var mat = new Material(shader);
+            if (mat.HasProperty("_BaseColor"))
+                mat.SetColor("_BaseColor", color);
+            mat.color = color;
+            return mat;
+        }
+
+        private LineRenderer CreateTracer()
+        {
+            var go = new GameObject("Tracer");
+            go.transform.SetParent(transform, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.positionCount = 2;
+            lr.widthMultiplier = 0.025f;
+            lr.numCapVertices = 0;
+            lr.material = _tracerMaterial;
+            lr.textureMode = LineTextureMode.Stretch;
+            lr.shadowCastingMode = ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            lr.useWorldSpace = true;
+            go.SetActive(false);
+            return lr;
+        }
+
+        private Transform CreateImpact()
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = "Impact";
+            var col = go.GetComponent<Collider>();
+            if (col != null)
+                Destroy(col);
+            go.transform.localScale = Vector3.one * 0.12f;
+            var mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = _impactMaterial;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            go.SetActive(false);
+            return go.transform;
+        }
+
+        private void SpawnTracer(Vector3 from, Vector3 to)
+        {
+            LineRenderer lr = _tracerPool.Get();
+            lr.SetPosition(0, from);
+            lr.SetPosition(1, to);
+            StartCoroutine(ReleaseAfter(lr, 0.04f));
+        }
+
+        private void SpawnImpact(Vector3 point, Vector3 normal)
+        {
+            Transform t = _impactPool.Get();
+            t.SetPositionAndRotation(point + normal * 0.01f, Quaternion.LookRotation(-normal));
+            StartCoroutine(ReleaseAfter(t, 1.5f));
+        }
+
+        private IEnumerator ReleaseAfter(LineRenderer lr, float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            if (lr != null)
+                _tracerPool.Release(lr);
+        }
+
+        private IEnumerator ReleaseAfter(Transform t, float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            if (t != null)
+                _impactPool.Release(t);
+        }
+    }
+}

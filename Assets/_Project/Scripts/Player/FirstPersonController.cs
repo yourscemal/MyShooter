@@ -52,16 +52,20 @@ namespace MyShooter.Player
         private bool _jumpQueued;
         private float _cameraStandHeight;
 
+        // Additive view recoil (x = yaw, y = pitch-up) that recovers toward zero each frame.
+        private Vector2 _recoil;
+        private float _recoilRecoverySpeed = 10f;
+
+        /// <summary>The first-person camera, resolved from children. Used by weapon/ADS systems.</summary>
+        public Camera ViewCamera { get; private set; }
+
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
 
-            if (_cameraPivot == null)
-            {
-                Camera cam = GetComponentInChildren<Camera>();
-                if (cam != null)
-                    _cameraPivot = cam.transform;
-            }
+            ViewCamera = GetComponentInChildren<Camera>();
+            if (_cameraPivot == null && ViewCamera != null)
+                _cameraPivot = ViewCamera.transform;
 
             _yaw = transform.eulerAngles.y;
             _cameraStandHeight = _cameraPivot != null ? _cameraPivot.localPosition.y : _standHeight * 0.9f;
@@ -103,6 +107,17 @@ namespace MyShooter.Player
 
         private void OnJump() => _jumpQueued = true;
 
+        /// <summary>
+        /// Adds a one-shot view kick. <paramref name="recoil"/>.x is horizontal (yaw) degrees,
+        /// .y is vertical (pitch-up) degrees. The view recovers toward neutral at
+        /// <paramref name="recoverySpeed"/>. Called by the weapon system on each shot.
+        /// </summary>
+        public void AddRecoil(Vector2 recoil, float recoverySpeed)
+        {
+            _recoil += recoil;
+            _recoilRecoverySpeed = recoverySpeed;
+        }
+
         private void Update()
         {
             HandleLook();
@@ -122,9 +137,13 @@ namespace MyShooter.Player
             _yaw += deltaYaw;
             _pitch = Mathf.Clamp(_pitch + deltaPitch, _minPitch, _maxPitch);
 
-            transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
+            // Apply recoil additively on top of the aimed orientation, then recover it toward zero.
+            transform.rotation = Quaternion.Euler(0f, _yaw + _recoil.x, 0f);
             if (_cameraPivot != null)
-                _cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+                _cameraPivot.localRotation = Quaternion.Euler(
+                    Mathf.Clamp(_pitch - _recoil.y, _minPitch, _maxPitch), 0f, 0f);
+
+            _recoil = Vector2.Lerp(_recoil, Vector2.zero, _recoilRecoverySpeed * Time.deltaTime);
         }
 
         private void HandleCrouch()

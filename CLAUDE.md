@@ -101,11 +101,14 @@ content lives under `Assets/_Project/`, split into focused **assembly definition
 one-directional dependency graph (a DAG):
 
 ```
-MyShooter.Core ───────┐   (foundation: no game deps; refs Unity.InputSystem)
-MyShooter.Input ──────┤   (input abstraction; refs Unity.InputSystem)
-                      ├──► MyShooter.Player   (gameplay; refs Core + Input)
-                      └──► MyShooter.UI       (touch HUD; refs Core + Input + Unity.InputSystem + UnityEngine.UI)
-MyShooter.Tests.EditMode ──► refs all of the above (Editor-only, NUnit)
+MyShooter.Core      (foundation: no game deps; refs Unity.InputSystem)
+MyShooter.Input     (input abstraction; refs Unity.InputSystem)
+MyShooter.Combat    (health/damage: IDamageable, DamageInfo, Health; no game deps)
+MyShooter.Weapons ──► Combat                      (data-driven weapons; hitscan)
+MyShooter.AI      ──► Combat                       (enemy bots; finds player by tag, no Player dep)
+MyShooter.Player  ──► Core, Input, Combat, Weapons (player composition: movement, weapons, health)
+MyShooter.UI      ──► Core, Input, Combat, Weapons; + Unity.InputSystem, UnityEngine.UI
+MyShooter.Tests.EditMode ──► all of the above (Editor-only, NUnit)
 ```
 
 **Assembly rules (keep the graph clean):**
@@ -123,13 +126,21 @@ Assets/_Project/
   Scripts/
     Core/    PlatformService.cs       # [MyShooter.Core]    namespace MyShooter.Core
     Input/   InputReader.cs (SO)      # [MyShooter.Input]   namespace MyShooter.GameInput
-    Player/  FirstPersonController.cs # [MyShooter.Player]  namespace MyShooter.Player
-    UI/      MobileControlsHUD.cs     # [MyShooter.UI]      namespace MyShooter.UI
-             VirtualJoystick / VirtualTouchLook / VirtualButton
+    Combat/  Health / IDamageable     # [MyShooter.Combat]  namespace MyShooter.Combat
+             DamageInfo / TargetDummy
+    Weapons/ WeaponConfig (SO)        # [MyShooter.Weapons] namespace MyShooter.Weapons
+             Weapon.cs
+    AI/      EnemyBot.cs              # [MyShooter.AI]      namespace MyShooter.AI
+    Player/  FirstPersonController.cs  # [MyShooter.Player]  namespace MyShooter.Player
+             PlayerWeapons / WeaponViewmodel / PlayerRespawn
+    UI/      MobileControlsHUD.cs      # [MyShooter.UI]      namespace MyShooter.UI
+             CombatHUD.cs / VirtualJoystick / VirtualTouchLook / VirtualButton
   Tests/
-    EditMode/ InputReaderTests.cs     # [MyShooter.Tests.EditMode]
-  Settings/  InputReader.asset        # shared SO instance, referenced by player + HUD by GUID
-  Scenes/    Playground.unity         # Phase 1 test level
+    EditMode/ InputReaderTests.cs      # [MyShooter.Tests.EditMode]
+              HealthTests.cs
+  Settings/  InputReader.asset         # shared SO instance, referenced by player + HUD by GUID
+             Weapons/AssaultRifle.asset # WeaponConfig instance
+  Scenes/    Playground.unity          # Phase 1/2 test level (player, targets, weapon)
 ```
 
 ### Input flow (the heart of "works on desktop and mobile")
@@ -167,6 +178,32 @@ On-screen touch UI ─► Virtual* API ─────┘
 - `VirtualJoystick` → movement, `VirtualTouchLook` → look delta, `VirtualButton` → held or momentary
   actions. All feed `InputReader`.
 
+### Weapons & combat
+
+- **Data-driven:** a weapon's tunables live in a `WeaponConfig` ScriptableObject (damage, fire rate,
+  spread, ammo, recoil, ADS). The runtime `Weapon` holds only mutable state (ammo, timers) and reads
+  the config. Create new weapons as new `WeaponConfig` assets — don't hardcode stats.
+- **`Weapon` is input/camera-agnostic:** the caller supplies the ray origin/direction and decides when
+  to fire (`TryFire`). `PlayerWeapons` (Player assembly) is the player-specific glue: input → fire,
+  recoil → `FirstPersonController.AddRecoil`, aim → camera FOV. This keeps `Weapon` reusable for AI later.
+- **Damage flows through `IDamageable`** (Combat). Weapons never reference `Health` directly.
+- **Pooling:** tracers and impacts use `UnityEngine.Pool.ObjectPool` — never `Instantiate`/`Destroy` per shot.
+- **Self-hit:** shots ray-cast from the camera, which sits inside the player's `CharacterController`
+  capsule; Unity ignores colliders the ray starts inside, so no explicit self-exclusion is needed.
+- **Viewmodel:** `WeaponViewmodel` (Player) builds a placeholder gun from primitives on the weapon
+  object and animates hip↔ADS pose + a fire kick. Phase-3 work replaces it with an animated arms+weapon.
+
+### Enemies & player survivability
+
+- `EnemyBot` (`MyShooter.AI`) is a self-contained hostile: `CharacterController` + `Health`, builds its
+  own capsule visuals, senses the player by line-of-sight, chases, and hitscan-shoots back. It finds the
+  player via the **`Player` tag** and damages it through `IDamageable` — so **AI has no dependency on
+  the Player assembly** (keep it that way; don't reference player types from AI).
+- The player has its own `Health` + `PlayerRespawn` (Player). Bots kill the player → respawn at spawn.
+  `CombatHUD` shows player HP and flashes red on damage.
+- Both bots and targets are killable `IDamageable`s; the same weapon raycast damages either. New
+  damageable entities just need a `Health` (or any `IDamageable`) on/above a collider.
+
 ---
 
 ## Phases
@@ -174,7 +211,8 @@ On-screen touch UI ─► Virtual* API ─────┘
 Work is organised into phases (see `docs/ROADMAP.md` for the full plan):
 
 1. **Foundation** ✅ — architecture, cross-platform input, FPS controller, mobile HUD, test scene.
-2. Weapons & combat — weapon base, ADS, recoil, reload, ammo, damage/health, hitmarkers.
+2. **Weapons & combat** ✅ — data-driven hitscan weapon, ADS, recoil, reload, ammo, damage/health,
+   pooled tracers/impacts, crosshair + ammo + hitmarker HUD, shooting-range targets.
 3. Characters & feel — viewmodel, FOV kick, headbob, recoil shake, footsteps/audio.
 4. Multiplayer (deferred) — Netcode for GameObjects, server-authoritative state, prediction/reconciliation.
 5. Game modes & content — TDM/FFA/objective, maps, loadouts, progression, menus.

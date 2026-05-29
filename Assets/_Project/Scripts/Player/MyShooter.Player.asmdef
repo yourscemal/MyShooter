@@ -3,7 +3,9 @@
     "rootNamespace": "MyShooter.Player",
     "references": [
         "MyShooter.Core",
-        "MyShooter.Input"
+        "MyShooter.Input",
+        "MyShooter.Combat",
+        "MyShooter.Weapons"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
