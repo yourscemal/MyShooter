@@ -72,6 +72,7 @@ namespace MyShooter.AI
         private static bool _triedLoadPrefab;
         private static readonly int SpeedHash = Animator.StringToHash("Speed");
         private static readonly int DeadHash = Animator.StringToHash("Dead");
+        private static readonly int FireHash = Animator.StringToHash("Fire");
 
         private Vector3 Eye => transform.position + Vector3.up * _eyeHeight;
 
@@ -186,6 +187,8 @@ namespace MyShooter.AI
         private void Attack()
         {
             _nextAttackTime = Time.time + _attackCooldown;
+            if (_anim != null) _anim.SetTrigger(FireHash);
+            SpawnMuzzleFlash();
             Vector3 origin = Eye;
             Vector3 aimAt = _target.transform.position + Vector3.up * 1.5f;
             Vector3 dir = (aimAt - origin).normalized;
@@ -203,6 +206,41 @@ namespace MyShooter.AI
                     damageable.TakeDamage(new DamageInfo(_damage, hit.point, hit.normal, dir, gameObject));
             }
             ShowTracer(origin, endPoint);
+        }
+
+        private void SpawnMuzzleFlash()
+        {
+            // Brief light + sprite at the rifle muzzle (the soldier holds the gun ~chest height, forward).
+            Vector3 muzzle = transform.position + Vector3.up * 1.4f + transform.forward * 0.55f + transform.right * 0.12f;
+
+            var lightGo = new GameObject("BotMuzzleLight");
+            lightGo.transform.position = muzzle;
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.8f, 0.4f);
+            light.range = 5f;
+            light.intensity = 2.5f;
+
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            StripCollider(quad);
+            quad.name = "BotMuzzleFlash";
+            quad.transform.position = muzzle;
+            quad.transform.rotation = transform.rotation * Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(0f, 360f));
+            quad.transform.localScale = Vector3.one * UnityEngine.Random.Range(0.18f, 0.28f);
+            var mr = quad.GetComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            var mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(1f, 0.85f, 0.45f, 1f));
+            mr.sharedMaterial = mat;
+
+            StartCoroutine(KillAfter(lightGo, 0.05f));
+            StartCoroutine(KillAfter(quad, 0.05f));
+        }
+
+        private static IEnumerator KillAfter(GameObject go, float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            if (go != null) Destroy(go);
         }
 
         private void OnDied(DamageInfo info)

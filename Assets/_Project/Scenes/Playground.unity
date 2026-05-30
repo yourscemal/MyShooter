@@ -1175,11 +1175,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: MyShooter.Game::MyShooter.Game.TeamDeathmatch
   _friendlyBots: 4
   _enemyBots: 5
-  _teamASpawnCenter: {x: -8, y: 1, z: -10}
-  _teamBSpawnCenter: {x: 8, y: 1, z: 14}
-  _spawnSpread: 5
-  _scoreLimit: 50
-  _matchTime: 0
+  _teamASpawnCenter: {x: -16, y: 1, z: -12}
+  _teamBSpawnCenter: {x: 16, y: 1, z: 14}
+  _spawnSpread: 7
+  _scoreLimit: 25
+  _countdownSeconds: 3
+  _restartSeconds: 6
 --- !u!1 &1000500
 GameObject:
   m_ObjectHideFlags: 0
