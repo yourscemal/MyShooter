@@ -30,6 +30,9 @@ namespace MyShooter.Combat
         /// <summary>The health/damage interface on this object (used to check alive state).</summary>
         public IDamageable Damageable { get; private set; }
 
+        /// <summary>Friendly name shown in the kill feed / scoreboard (defaults to the object name).</summary>
+        public string DisplayName { get; set; }
+
         /// <summary>True while this combatant exists and its health is alive.</summary>
         public bool IsAlive => Damageable != null && Damageable.IsAlive;
 
@@ -38,7 +41,22 @@ namespace MyShooter.Combat
         /// <summary>Every active combatant in the scene.</summary>
         public static IReadOnlyList<Combatant> All => _all;
 
-        private void Awake() => Damageable = GetComponent<IDamageable>();
+        private void Awake()
+        {
+            Damageable = GetComponent<IDamageable>();
+            if (string.IsNullOrEmpty(DisplayName))
+                DisplayName = name;
+        }
+
+        /// <summary>Count of living combatants on the given team (for the scoreboard).</summary>
+        public static int AliveCount(Team team)
+        {
+            int n = 0;
+            for (int i = 0; i < _all.Count; i++)
+                if (_all[i] != null && _all[i].Team == team && _all[i].IsAlive)
+                    n++;
+            return n;
+        }
 
         private void OnEnable()
         {

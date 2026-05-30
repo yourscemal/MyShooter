@@ -1,6 +1,8 @@
+using System.Collections;
 using MyShooter.GameInput;
 using MyShooter.Weapons;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace MyShooter.Player
 {
@@ -27,10 +29,15 @@ namespace MyShooter.Player
         private Vector3 _hipLocalPosition;
         private float _kick;
 
+        private Light _muzzleLight;
+        private Transform _muzzleFlash;
+        private Coroutine _flashRoutine;
+
         private void Awake()
         {
             _hipLocalPosition = transform.localPosition;
             BuildGun();
+            BuildMuzzleFlash();
         }
 
         private void OnEnable()
@@ -45,7 +52,66 @@ namespace MyShooter.Player
                 _weapon.Fired -= OnFired;
         }
 
-        private void OnFired() => _kick = _kickDistance;
+        private void OnFired()
+        {
+            _kick = _kickDistance;
+            if (_flashRoutine != null)
+                StopCoroutine(_flashRoutine);
+            _flashRoutine = StartCoroutine(MuzzleFlash());
+        }
+
+        private IEnumerator MuzzleFlash()
+        {
+            if (_muzzleFlash != null)
+            {
+                _muzzleFlash.gameObject.SetActive(true);
+                _muzzleFlash.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+                _muzzleFlash.localScale = Vector3.one * Random.Range(0.16f, 0.24f);
+            }
+            if (_muzzleLight != null)
+                _muzzleLight.enabled = true;
+
+            yield return new WaitForSeconds(0.045f);
+
+            if (_muzzleFlash != null)
+                _muzzleFlash.gameObject.SetActive(false);
+            if (_muzzleLight != null)
+                _muzzleLight.enabled = false;
+        }
+
+        private void BuildMuzzleFlash()
+        {
+            var tip = new Vector3(0f, 0.012f, 0.36f); // end of the barrel
+
+            var flashGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            flashGo.name = "MuzzleFlash";
+            var col = flashGo.GetComponent<Collider>();
+            if (col != null)
+                Destroy(col);
+            flashGo.transform.SetParent(transform, false);
+            flashGo.transform.localPosition = tip;
+            flashGo.transform.localScale = Vector3.one * 0.2f;
+            var mr = flashGo.GetComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            var mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            if (mat.HasProperty("_BaseColor"))
+                mat.SetColor("_BaseColor", new Color(1f, 0.85f, 0.45f, 1f));
+            mat.color = new Color(1f, 0.85f, 0.45f, 1f);
+            mr.sharedMaterial = mat;
+            _muzzleFlash = flashGo.transform;
+            flashGo.SetActive(false);
+
+            var lightGo = new GameObject("MuzzleLight");
+            lightGo.transform.SetParent(transform, false);
+            lightGo.transform.localPosition = tip;
+            _muzzleLight = lightGo.AddComponent<Light>();
+            _muzzleLight.type = LightType.Point;
+            _muzzleLight.color = new Color(1f, 0.8f, 0.4f);
+            _muzzleLight.range = 6f;
+            _muzzleLight.intensity = 3f;
+            _muzzleLight.enabled = false;
+        }
 
         private void Update()
         {

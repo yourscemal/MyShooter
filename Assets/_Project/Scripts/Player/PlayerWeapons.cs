@@ -65,6 +65,12 @@ namespace MyShooter.Player
 
         private void HandleFire(bool aiming)
         {
+            if (!MyShooter.Combat.MatchState.CombatEnabled)
+            {
+                _firePrev = _input.FireHeld;
+                return;
+            }
+
             bool fireHeld = _input.FireHeld;
             bool automatic = _weapon.Config != null && _weapon.Config.FireMode == FireMode.Auto;
             bool shootThisFrame = automatic ? fireHeld : (fireHeld && !_firePrev);

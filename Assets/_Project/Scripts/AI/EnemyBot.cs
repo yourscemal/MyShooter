@@ -137,7 +137,7 @@ namespace MyShooter.AI
             if (canSee)
             {
                 FaceToward(_target.transform.position);
-                if (distance <= _attackRange && Time.time >= _nextAttackTime)
+                if (MatchState.CombatEnabled && distance <= _attackRange && Time.time >= _nextAttackTime)
                     Attack();
             }
         }
@@ -197,7 +197,46 @@ namespace MyShooter.AI
             ShowTracer(origin, endPoint);
         }
 
-        private void OnDied(DamageInfo _) => StartCoroutine(RespawnRoutine());
+        private void OnDied(DamageInfo info)
+        {
+            SpawnDeathBurst(info.HitPoint != Vector3.zero ? info.HitPoint : transform.position + Vector3.up);
+            StartCoroutine(RespawnRoutine());
+        }
+
+        private void SpawnDeathBurst(Vector3 at)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            StripCollider(go);
+            go.transform.position = at;
+            go.transform.localScale = Vector3.one * 0.3f;
+            var mr = go.GetComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            var mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            Color c = _combatant != null && _combatant.Team == Team.A ? _teamAColor : _teamBColor;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+            mr.sharedMaterial = mat;
+            StartCoroutine(AnimateBurst(go.transform, mr, mat));
+        }
+
+        private static IEnumerator AnimateBurst(Transform t, Renderer r, Material mat)
+        {
+            float life = 0.35f, elapsed = 0f;
+            while (elapsed < life && t != null)
+            {
+                elapsed += Time.deltaTime;
+                float k = elapsed / life;
+                t.localScale = Vector3.one * Mathf.Lerp(0.3f, 1.6f, k);
+                if (mat.HasProperty("_BaseColor"))
+                {
+                    Color c = mat.GetColor("_BaseColor");
+                    c.a = Mathf.Lerp(1f, 0f, k);
+                    mat.SetColor("_BaseColor", c);
+                }
+                yield return null;
+            }
+            if (t != null)
+                Destroy(t.gameObject);
+        }
 
         private IEnumerator RespawnRoutine()
         {
