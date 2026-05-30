@@ -67,6 +67,12 @@ namespace MyShooter.AI
         private LineRenderer _tracer;
         private Coroutine _tracerRoutine;
 
+        private Animator _anim;
+        private static GameObject _soldierPrefab;
+        private static bool _triedLoadPrefab;
+        private static readonly int SpeedHash = Animator.StringToHash("Speed");
+        private static readonly int DeadHash = Animator.StringToHash("Dead");
+
         private Vector3 Eye => transform.position + Vector3.up * _eyeHeight;
 
         private void Awake()
@@ -119,6 +125,7 @@ namespace MyShooter.AI
             if (_target == null)
             {
                 ApplyGravity(Vector3.zero);
+                if (_anim != null) _anim.SetFloat(SpeedHash, 0f);
                 return;
             }
 
@@ -133,6 +140,7 @@ namespace MyShooter.AI
                 horizontal = flat * _moveSpeed;
             }
             ApplyGravity(horizontal);
+            if (_anim != null) _anim.SetFloat(SpeedHash, horizontal.magnitude);
 
             if (canSee)
             {
@@ -199,6 +207,7 @@ namespace MyShooter.AI
 
         private void OnDied(DamageInfo info)
         {
+            if (_anim != null) _anim.SetTrigger(DeadHash);
             SpawnDeathBurst(info.HitPoint != Vector3.zero ? info.HitPoint : transform.position + Vector3.up);
             StartCoroutine(RespawnRoutine());
         }
@@ -240,8 +249,8 @@ namespace MyShooter.AI
 
         private IEnumerator RespawnRoutine()
         {
-            SetVisible(false);
-            _cc.enabled = false; // also removes it as a target while dead
+            // Leave the body visible so the death animation plays; just stop it acting/being targetable.
+            _cc.enabled = false;
             _target = null;
 
             yield return new WaitForSeconds(_respawnDelay);
@@ -251,6 +260,13 @@ namespace MyShooter.AI
             _cc.enabled = true;
             _health.ResetHealth();
             SetVisible(true);
+
+            if (_anim != null)
+            {
+                _anim.ResetTrigger(DeadHash);
+                _anim.SetFloat(SpeedHash, 0f);
+                _anim.Play("Idle", 0, 0f);
+            }
         }
 
         // ---- visuals ---------------------------------------------------------------------
@@ -260,6 +276,23 @@ namespace MyShooter.AI
 
         private void BuildVisuals()
         {
+            if (!_triedLoadPrefab)
+            {
+                _triedLoadPrefab = true;
+                _soldierPrefab = Resources.Load<GameObject>("Soldier");
+            }
+
+            if (_soldierPrefab != null)
+            {
+                var model = Instantiate(_soldierPrefab, transform);
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.identity;
+                _anim = model.GetComponentInChildren<Animator>();
+                _renderers = model.GetComponentsInChildren<Renderer>(true);
+                return;
+            }
+
+            // Fallback: primitive capsule soldier (used if the Soldier prefab is missing).
             var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
 
             GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
