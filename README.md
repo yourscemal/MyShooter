@@ -8,8 +8,8 @@ day one to run on **desktop (keyboard/mouse + gamepad) and mobile (touch)** from
 > scene lets you move/look on every platform and shoot a data-driven hitscan weapon (visible
 > viewmodel, ADS, recoil, reload, ammo) at respawning targets and **enemy bots that chase and shoot
 > back**, with a crosshair + ammo + hitmarker + health HUD — plus **camera feel** (headbob, sprint
-> FOV kick, landing dip, recoil shake) and **procedurally-generated sound** (gunfire, footsteps,
-> reload, landings, hits).
+> FOV kick, landing dip, recoil shake), **procedurally-generated sound** (gunfire, footsteps, reload,
+> landings, hits), and a **code-built greybox arena** (walls, cover, platform, skybox, fog, lighting).
 
 ---
 
@@ -71,6 +71,7 @@ Assets/
       Weapons/ [MyShooter.Weapons]  # WeaponConfig (SO) + Weapon — data-driven hitscan
       AI/      [MyShooter.AI]       # EnemyBot — senses/chases/shoots, killable + respawns
       Audio/   [MyShooter.Audio]    # ProceduralSfx — runtime-synthesized placeholder SFX (no assets)
+      Level/   [MyShooter.Level]    # ArenaBuilder + Atmosphere — runtime greybox map, sky/fog/lighting
       Player/  [MyShooter.Player]   # FirstPersonController + PlayerWeapons + WeaponViewmodel + PlayerRespawn
                                     #   + CameraFeel (headbob/shake/dip) + PlayerAudio (fire/steps/land/hurt)
       UI/      [MyShooter.UI]       # MobileControlsHUD + CombatHUD + Virtual{Joystick,TouchLook,Button}
@@ -87,7 +88,7 @@ CLAUDE.md                           # guidance for AI assistants working in this
 ```
 
 Each folder in brackets is its own **assembly definition** (`.asmdef`). Namespaces mirror the folders:
-`MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Combat`, `MyShooter.Weapons`, `MyShooter.AI`, `MyShooter.Audio`, `MyShooter.Player`, `MyShooter.UI`.
+`MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Combat`, `MyShooter.Weapons`, `MyShooter.AI`, `MyShooter.Audio`, `MyShooter.Level`, `MyShooter.Player`, `MyShooter.UI`.
 
 ### Assembly dependency graph
 
@@ -98,6 +99,7 @@ MyShooter.Combat    (health / damage)
 MyShooter.Weapons ──► Combat
 MyShooter.AI      ──► Combat                 (enemy bots; finds player by tag, no Player dep)
 MyShooter.Audio   (foundation: no game dependencies; runtime SFX synthesis)
+MyShooter.Level   (foundation: no game dependencies; runtime greybox arena + atmosphere)
 MyShooter.Player  ──► Core, Input, Combat, Weapons, Audio
 MyShooter.UI      ──► Core, Input, Combat, Weapons
 MyShooter.Tests.EditMode ──► references all of the above (Editor-only)

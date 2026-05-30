@@ -1,0 +1,17 @@
+{
+    "name": "MyShooter.Game",
+    "rootNamespace": "MyShooter.Game",
+    "references": [
+        "MyShooter.Combat",
+        "MyShooter.AI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

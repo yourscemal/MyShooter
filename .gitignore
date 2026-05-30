@@ -105,3 +105,7 @@ InitTestScene*.unity*
 
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
+
+# --- Imported Unity Asset Store packs (re-downloadable; too big for git) ---
+/[Aa]ssets/LeartesStudios/
+/[Aa]ssets/LeartesStudios.meta

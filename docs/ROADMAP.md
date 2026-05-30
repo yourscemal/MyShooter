@@ -16,6 +16,7 @@ Assets/_Project/
     Weapons/ [MyShooter.Weapons]   WeaponConfig (SO) / Weapon  # data-driven hitscan weapon
     AI/      [MyShooter.AI]        EnemyBot  # senses / chases / shoots back, killable + respawns
     Audio/   [MyShooter.Audio]     ProceduralSfx  # runtime-synthesized placeholder SFX (no assets)
+    Level/   [MyShooter.Level]     ArenaBuilder / Atmosphere  # runtime greybox map + sky/fog/light
     Player/  [MyShooter.Player]    FirstPersonController / PlayerWeapons / WeaponViewmodel / PlayerRespawn
                                    CameraFeel (headbob/shake/dip) / PlayerAudio (fire/steps/land/hurt)
     UI/      [MyShooter.UI]        MobileControlsHUD / CombatHUD / Virtual{Joystick,TouchLook,Button}
@@ -36,6 +37,7 @@ MyShooter.Combat    (health/damage)
 MyShooter.Weapons ──► Combat
 MyShooter.AI      ──► Combat                 (enemy bots; finds player by tag, no Player dep)
 MyShooter.Audio   (foundation: no game deps; runtime SFX synthesis)
+MyShooter.Level   (foundation: no game deps; runtime greybox arena + atmosphere)
 MyShooter.Player  ──► Core, Input, Combat, Weapons, Audio
 MyShooter.UI      ──► Core, Input, Combat, Weapons
 MyShooter.Tests.EditMode ──► references all of the above (Editor-only)
@@ -45,7 +47,7 @@ This is how larger Unity codebases are structured: small single-responsibility a
 flowing one way, so compile times stay low, boundaries are enforced by the compiler (Core *cannot*
 depend on UI), and new features (`MyShooter.Net`, AI) get clean isolated homes.
 
-**Namespaces:** `MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Combat`, `MyShooter.Weapons`, `MyShooter.AI`, `MyShooter.Audio`, `MyShooter.Player`, `MyShooter.UI`.
+**Namespaces:** `MyShooter.Core`, `MyShooter.GameInput`, `MyShooter.Combat`, `MyShooter.Weapons`, `MyShooter.AI`, `MyShooter.Audio`, `MyShooter.Level`, `MyShooter.Player`, `MyShooter.UI`.
 
 ### Input flow (the heart of "works on desktop and mobile")
 
@@ -94,6 +96,12 @@ migrate later — the call sites don't change when authored assets replace the g
    path: assign authored `AudioClip`s to `PlayerAudio` (or hand them to the same `AudioSource.PlayOneShot`
    calls); nothing else changes.
 
+4. **The map is a code-built greybox** (`MyShooter.Level`: `ArenaBuilder` + `Atmosphere`) instead of
+   imported map meshes/textures/skybox. Layout, materials, skybox, fog and lighting are all generated
+   at runtime, so the playable space needs no binary art and edits stay diffable. Migration path:
+   disable the builder on the `Environment` object and drop authored geometry (a modular kit) into the
+   scene; gameplay code is independent of how the geometry is produced.
+
 ---
 
 ## Phases
@@ -138,6 +146,13 @@ migrate later — the call sites don't change when authored assets replace the g
   hip↔ADS + fire kick; full animated arms need authored assets and are deferred.
 - [ ] Third-person rig for other players (pairs with the Phase 4 networked-player work).
 - [ ] Surface-typed footsteps/impacts (different sounds per material) — needs a surface tagging system.
+
+**Environment greybox (early Phase 5 content, landed alongside Phase 3):** `MyShooter.Level` —
+`ArenaBuilder` builds a designed arena (perimeter walls, cover, pillars, a platform with climbable
+steps, emissive accents) from primitives + colour-blocked URP materials, reskinning the ground and
+hiding the placeholder obstacles; `Atmosphere` sets a procedural skybox, skybox ambient, distance fog,
+and a tuned sun via `RenderSettings`. All built in code (no imported art) on the scene's `Environment`
+object — the first pass at "maps", to be replaced by authored map art later.
 
 ### Phase 4 — Multiplayer (deferred by design)
 - Netcode for GameObjects (or chosen transport) — the Multiplayer Center package is already present.

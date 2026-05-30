@@ -6,45 +6,56 @@ using UnityEngine.Rendering;
 namespace MyShooter.AI
 {
     /// <summary>
-    /// A basic hostile bot: senses the player by line-of-sight, chases until in range, then shoots
-    /// (hitscan) on a cooldown, damaging the player through <see cref="IDamageable"/>. Has its own
-    /// <see cref="Health"/> so the player's weapon can kill it; on death it hides and respawns at its
-    /// spawn point. Visuals (capsule body + head) and a tracer are built in code, so no prefab is
-    /// needed. Movement uses a <see cref="CharacterController"/> — simple direct steering, sufficient
-    /// for the open playground (NavMesh pathfinding can replace <see cref="MoveToward"/> later).
+    /// A team-aware combat bot: it picks the nearest living enemy <see cref="Combatant"/> (which may be
+    /// the player or another bot), senses it by line-of-sight, chases until in range, then hitscan-shoots
+    /// it through <see cref="IDamageable"/>. Used for both sides of a team match — friendly and enemy
+    /// bots run the same component and differ only by their <see cref="Combatant.Team"/> (and colour).
+    /// Has its own <see cref="Health"/>; on death it hides and respawns at its spawn point. Visuals
+    /// (capsule body + head) and a tracer are built in code, so no prefab is needed. Movement is simple
+    /// direct steering (NavMesh pathfinding can replace <see cref="MoveToward"/> later).
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     [RequireComponent(typeof(Health))]
+    [RequireComponent(typeof(Combatant))]
     public class EnemyBot : MonoBehaviour
     {
         [Header("Senses")]
-        [SerializeField] private float _detectionRange = 28f;
+        [SerializeField] private float _detectionRange = 45f;
         [SerializeField] private float _eyeHeight = 1.6f;
         [Tooltip("Layers that block line of sight (and that bot shots collide with).")]
         [SerializeField] private LayerMask _sightMask = ~0;
+        [Tooltip("How often (seconds) to re-pick the nearest enemy target.")]
+        [SerializeField] private float _retargetInterval = 0.5f;
 
         [Header("Movement")]
         [SerializeField] private float _moveSpeed = 3.5f;
-        [Tooltip("Stops approaching and holds position once this close to the player.")]
-        [SerializeField] private float _stopDistance = 12f;
+        [Tooltip("Stops approaching and holds position once this close to the target.")]
+        [SerializeField] private float _stopDistance = 14f;
         [SerializeField] private float _turnSpeed = 9f;
         [SerializeField] private float _gravity = -20f;
 
         [Header("Attack")]
-        [SerializeField] private float _attackRange = 20f;
-        [SerializeField] private float _attackCooldown = 1.1f;
-        [SerializeField] private float _damage = 7f;
+        [SerializeField] private float _attackRange = 24f;
+        [SerializeField] private float _attackCooldown = 1.2f;
+        [SerializeField] private float _damage = 8f;
+        [Tooltip("Aim error in degrees — higher = bots miss more (less brutal).")]
+        [SerializeField] private float _aimSpread = 4f;
 
         [Header("Life")]
         [SerializeField] private float _respawnDelay = 4f;
-        [SerializeField] private Color _color = new(0.85f, 0.2f, 0.2f, 1f);
+
+        [Header("Team colours")]
+        [SerializeField] private Color _teamAColor = new(0.2f, 0.5f, 0.95f, 1f);
+        [SerializeField] private Color _teamBColor = new(0.9f, 0.22f, 0.2f, 1f);
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         private CharacterController _cc;
         private Health _health;
-        private Transform _player;
-        private IDamageable _playerDamageable;
+        private Combatant _combatant;
+
+        private Combatant _target;
+        private float _nextRetargetTime;
 
         private Vector3 _spawnPosition;
         private Quaternion _spawnRotation;
@@ -62,6 +73,9 @@ namespace MyShooter.AI
         {
             _cc = GetComponent<CharacterController>();
             _health = GetComponent<Health>();
+            _combatant = GetComponent<Combatant>();
+            if (_combatant == null)
+                _combatant = gameObject.AddComponent<Combatant>();
             _spawnPosition = transform.position;
             _spawnRotation = transform.rotation;
             _mpb = new MaterialPropertyBlock();
@@ -72,46 +86,57 @@ namespace MyShooter.AI
         private void OnEnable()
         {
             _health.Died += OnDied;
-            CachePlayer();
+            ApplyTeamColor();
         }
 
         private void OnDisable() => _health.Died -= OnDied;
 
-        private void CachePlayer()
+        /// <summary>Assigns the team and refreshes colour — used by the runtime team spawner.</summary>
+        public void SetTeam(Team team)
         {
-            GameObject go = GameObject.FindGameObjectWithTag("Player");
-            if (go == null)
+            if (_combatant == null)
+                _combatant = GetComponent<Combatant>();
+            _combatant.Team = team;
+            ApplyTeamColor();
+        }
+
+        private void AcquireTarget()
+        {
+            _nextRetargetTime = Time.time + _retargetInterval;
+            if (_combatant == null)
                 return;
-            _player = go.transform;
-            _playerDamageable = go.GetComponentInParent<IDamageable>();
+            _target = Combatant.FindNearestEnemy(_combatant.Team, transform.position, _detectionRange);
         }
 
         private void Update()
         {
             if (!_health.IsAlive)
                 return; // dead: hidden and CharacterController disabled until respawn
-            if (_player == null)
+
+            if (Time.time >= _nextRetargetTime || _target == null || !_target.IsAlive)
+                AcquireTarget();
+
+            if (_target == null)
             {
-                CachePlayer();
                 ApplyGravity(Vector3.zero);
                 return;
             }
 
-            Vector3 toPlayer = _player.position - transform.position;
-            float distance = toPlayer.magnitude;
+            Vector3 toTarget = _target.transform.position - transform.position;
+            float distance = toTarget.magnitude;
             bool canSee = distance <= _detectionRange && HasLineOfSight();
 
             Vector3 horizontal = Vector3.zero;
             if (canSee && distance > _stopDistance)
             {
-                Vector3 flat = new Vector3(toPlayer.x, 0f, toPlayer.z).normalized;
+                Vector3 flat = new Vector3(toTarget.x, 0f, toTarget.z).normalized;
                 horizontal = flat * _moveSpeed;
             }
             ApplyGravity(horizontal);
 
             if (canSee)
             {
-                FaceToward(_player.position);
+                FaceToward(_target.transform.position);
                 if (distance <= _attackRange && Time.time >= _nextAttackTime)
                     Attack();
             }
@@ -140,11 +165,13 @@ namespace MyShooter.AI
 
         private bool HasLineOfSight()
         {
+            if (_target == null)
+                return false;
             Vector3 origin = Eye;
-            Vector3 target = _player.position + Vector3.up * 1.5f;
-            Vector3 dir = target - origin;
+            Vector3 aimAt = _target.transform.position + Vector3.up * 1.5f;
+            Vector3 dir = aimAt - origin;
             if (Physics.Raycast(origin, dir.normalized, out RaycastHit hit, dir.magnitude, _sightMask, QueryTriggerInteraction.Ignore))
-                return _playerDamageable != null && hit.collider.GetComponentInParent<IDamageable>() == _playerDamageable;
+                return hit.collider.GetComponentInParent<IDamageable>() == _target.Damageable;
             return true; // unobstructed
         }
 
@@ -152,15 +179,19 @@ namespace MyShooter.AI
         {
             _nextAttackTime = Time.time + _attackCooldown;
             Vector3 origin = Eye;
-            Vector3 target = _player.position + Vector3.up * 1.5f;
-            Vector3 dir = (target - origin).normalized;
+            Vector3 aimAt = _target.transform.position + Vector3.up * 1.5f;
+            Vector3 dir = (aimAt - origin).normalized;
+            if (_aimSpread > 0f)
+                dir = Quaternion.Euler(
+                    UnityEngine.Random.Range(-_aimSpread, _aimSpread),
+                    UnityEngine.Random.Range(-_aimSpread, _aimSpread), 0f) * dir;
             Vector3 endPoint = origin + dir * _attackRange;
 
             if (Physics.Raycast(origin, dir, out RaycastHit hit, _attackRange * 1.5f, _sightMask, QueryTriggerInteraction.Ignore))
             {
                 endPoint = hit.point;
                 var damageable = hit.collider.GetComponentInParent<IDamageable>();
-                if (damageable != null && damageable == _playerDamageable && damageable.IsAlive)
+                if (damageable != null && damageable == _target.Damageable && damageable.IsAlive)
                     damageable.TakeDamage(new DamageInfo(_damage, hit.point, hit.normal, dir, gameObject));
             }
             ShowTracer(origin, endPoint);
@@ -172,6 +203,7 @@ namespace MyShooter.AI
         {
             SetVisible(false);
             _cc.enabled = false; // also removes it as a target while dead
+            _target = null;
 
             yield return new WaitForSeconds(_respawnDelay);
 
@@ -183,6 +215,9 @@ namespace MyShooter.AI
         }
 
         // ---- visuals ---------------------------------------------------------------------
+
+        private void ApplyTeamColor() =>
+            SetColor(_combatant != null && _combatant.Team == Team.A ? _teamAColor : _teamBColor);
 
         private void BuildVisuals()
         {
@@ -203,7 +238,6 @@ namespace MyShooter.AI
             head.GetComponent<MeshRenderer>().sharedMaterial = material;
 
             _renderers = GetComponentsInChildren<Renderer>(true);
-            SetColor(_color);
         }
 
         private void BuildTracer()
@@ -215,7 +249,7 @@ namespace MyShooter.AI
             _tracer.widthMultiplier = 0.03f;
             _tracer.material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             if (_tracer.material.HasProperty("_BaseColor"))
-                _tracer.material.SetColor("_BaseColor", new Color(1f, 0.4f, 0.2f, 1f));
+                _tracer.material.SetColor("_BaseColor", new Color(1f, 0.6f, 0.2f, 1f));
             _tracer.shadowCastingMode = ShadowCastingMode.Off;
             _tracer.useWorldSpace = true;
             _tracer.enabled = false;

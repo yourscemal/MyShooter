@@ -107,6 +107,7 @@ MyShooter.Combat    (health/damage: IDamageable, DamageInfo, Health; no game dep
 MyShooter.Weapons ──► Combat                      (data-driven weapons; hitscan)
 MyShooter.AI      ──► Combat                       (enemy bots; finds player by tag, no Player dep)
 MyShooter.Audio    (foundation: no game deps)       (runtime-synthesized placeholder SFX)
+MyShooter.Level    (foundation: no game deps)       (runtime greybox arena + atmosphere)
 MyShooter.Player  ──► Core, Input, Combat, Weapons, Audio (player composition: movement, weapons, health, feel/sfx)
 MyShooter.UI      ──► Core, Input, Combat, Weapons; + Unity.InputSystem, UnityEngine.UI
 MyShooter.Tests.EditMode ──► all of the above (Editor-only, NUnit)
@@ -133,6 +134,8 @@ Assets/_Project/
              Weapon.cs
     AI/      EnemyBot.cs              # [MyShooter.AI]      namespace MyShooter.AI
     Audio/   ProceduralSfx.cs         # [MyShooter.Audio]   namespace MyShooter.Audio
+    Level/   ArenaBuilder.cs          # [MyShooter.Level]   namespace MyShooter.Level
+             Atmosphere.cs
     Player/  FirstPersonController.cs  # [MyShooter.Player]  namespace MyShooter.Player
              PlayerWeapons / WeaponViewmodel / PlayerRespawn
              CameraFeel / PlayerAudio
@@ -224,6 +227,19 @@ On-screen touch UI ─► Virtual* API ─────┘
   New sounds: add a generator to `ProceduralSfx` and play it via an existing source; swapping in authored
   `AudioClip`s later means assigning them to `PlayerAudio`, nothing else. `MyShooter.Audio` is
   foundation-level (no game deps) — keep it that way.
+
+### Environment / level (greybox)
+
+- **`MyShooter.Level` builds the playable space in code** — `ArenaBuilder` lays out perimeter walls,
+  cover, pillars, a platform with climbable steps, and emissive accents from primitives with
+  colour-blocked URP materials (reskinning the scene's ground, hiding the placeholder obstacles);
+  `Atmosphere` sets a procedural skybox, skybox ambient, distance fog, and a tuned directional sun via
+  `RenderSettings` at runtime. Both live on the scene's **`Environment`** object. This is a deliberate
+  "build it in code" greybox (no imported art) — keep layout changes data-driven in `ArenaBuilder`
+  rather than hand-authoring scene geometry. Real map art (modular meshes / a kit) replaces it later by
+  disabling the builder and dropping authored geometry in; `MyShooter.Level` has no game deps — keep it so.
+- Keep step rises within the `CharacterController` step offset (~0.3&#160;m) so geometry stays
+  walkable, and lay structures clear of the player/enemy/target spawn points.
 
 ---
 

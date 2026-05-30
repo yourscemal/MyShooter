@@ -6,6 +6,7 @@
         "MyShooter.Input",
         "MyShooter.Combat",
         "MyShooter.Weapons",
+        "MyShooter.Game",
         "Unity.InputSystem",
         "UnityEngine.UI"
     ],

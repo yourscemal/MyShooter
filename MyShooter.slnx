@@ -4,10 +4,12 @@
   <Project Path="MyShooter.Weapons.csproj" />
   <Project Path="MyShooter.Combat.csproj" />
   <Project Path="MyShooter.Audio.csproj" />
-  <Project Path="MyShooter.Tests.EditMode.csproj" />
   <Project Path="MyShooter.UI.csproj" />
+  <Project Path="MyShooter.Tests.EditMode.csproj" />
+  <Project Path="MyShooter.Level.csproj" />
   <Project Path="MyShooter.AI.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
+  <Project Path="MyShooter.Game.csproj" />
   <Project Path="MyShooter.Core.csproj" />
   <Project Path="MyShooter.Input.csproj" />
 </Solution>
