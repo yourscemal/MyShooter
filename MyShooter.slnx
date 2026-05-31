@@ -8,9 +8,9 @@
   <Project Path="MyShooter.UI.csproj" />
   <Project Path="MyShooter.Tests.EditMode.csproj" />
   <Project Path="MyShooter.Level.csproj" />
+  <Project Path="MyShooter.Game.csproj" />
   <Project Path="MyShooter.Editor.csproj" />
   <Project Path="MyShooter.AI.csproj" />
-  <Project Path="MyShooter.Game.csproj" />
   <Project Path="MyShooter.Core.csproj" />
   <Project Path="MyShooter.Input.csproj" />
 </Solution>

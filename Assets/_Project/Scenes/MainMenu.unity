@@ -238,8 +238,11 @@ MonoBehaviour:
     SceneName: Alley
   - DisplayName: Industrial
     SceneName: Industrial
+  - DisplayName: Battle Royale
+    SceneName: BattleRoyale
   _modes:
   - Team Deathmatch
+  - Battle Royale
 --- !u!4 &1382329501
 Transform:
   m_ObjectHideFlags: 0

@@ -89,6 +89,39 @@ namespace MyShooter.Combat
             return best;
         }
 
+        /// <summary>
+        /// Free-for-all targeting: the nearest living combatant that is not <paramref name="self"/>, within
+        /// <paramref name="maxDistance"/>. Ignores teams — used by battle-royale where everyone is hostile.
+        /// </summary>
+        public static Combatant FindNearestLiving(Combatant self, Vector3 from, float maxDistance)
+        {
+            Combatant best = null;
+            float bestSqr = maxDistance * maxDistance;
+            for (int i = 0; i < _all.Count; i++)
+            {
+                Combatant c = _all[i];
+                if (c == null || c == self || !c.IsAlive)
+                    continue;
+                float sqr = (c.transform.position - from).sqrMagnitude;
+                if (sqr <= bestSqr)
+                {
+                    bestSqr = sqr;
+                    best = c;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Total living combatants in the scene (battle-royale "players remaining").</summary>
+        public static int AliveTotal()
+        {
+            int n = 0;
+            for (int i = 0; i < _all.Count; i++)
+                if (_all[i] != null && _all[i].IsAlive)
+                    n++;
+            return n;
+        }
+
         /// <summary>Resolves the team of whatever caused a hit (walks up parents from the source).</summary>
         public static bool TryGetTeam(GameObject source, out Team team)
         {

@@ -74,6 +74,8 @@ namespace MyShooter.AI
         private float _nextStrafeFlipTime;
         private Transform _modelRoot;     // instantiated soldier model (collapsed on death)
         private Vector3 _modelLocalPos;
+        private bool _freeForAll;         // battle-royale: hostile to everyone, not just the other team
+        private bool _permadeath;         // battle-royale: eliminated on death, no respawn
 
         private Renderer[] _renderers;
         private MaterialPropertyBlock _mpb;
@@ -143,12 +145,20 @@ namespace MyShooter.AI
             ApplyTeamColor();
         }
 
+        /// <summary>Battle-royale config: hostile to everyone (not just the other team), never respawns.</summary>
+        public void SetFreeForAll(bool ffa) => _freeForAll = ffa;
+
+        /// <summary>When true, a killed bot is eliminated for good instead of respawning.</summary>
+        public void SetPermadeath(bool value) => _permadeath = value;
+
         private void AcquireTarget()
         {
             _nextRetargetTime = Time.time + _retargetInterval;
             if (_combatant == null)
                 return;
-            _target = Combatant.FindNearestEnemy(_combatant.Team, transform.position, _detectionRange);
+            _target = _freeForAll
+                ? Combatant.FindNearestLiving(_combatant, transform.position, _detectionRange)
+                : Combatant.FindNearestEnemy(_combatant.Team, transform.position, _detectionRange);
         }
 
         private void Update()
@@ -346,9 +356,39 @@ namespace MyShooter.AI
 
         private void OnDied(DamageInfo info)
         {
-            if (_anim != null) _anim.SetBool(DeadHash, true);
             SpawnDeathBurst(info.HitPoint != Vector3.zero ? info.HitPoint : transform.position + Vector3.up);
-            StartCoroutine(RespawnRoutine());
+            StartCoroutine(_permadeath ? EliminateRoutine() : RespawnRoutine());
+        }
+
+        /// <summary>Shared death collapse: freeze the live pose and topple the body to the ground.</summary>
+        private IEnumerator CollapseBody()
+        {
+            _cc.enabled = false;
+            _target = null;
+            if (_anim != null) _anim.enabled = false; // freeze the live pose so we can topple it
+
+            if (_modelRoot == null)
+                yield break;
+            Quaternion startRot = _modelRoot.localRotation;
+            Quaternion fallenRot = Quaternion.Euler(88f, 0f, UnityEngine.Random.Range(-12f, 12f)) * startRot;
+            float t = 0f;
+            while (t < 0.45f)
+            {
+                t += Time.deltaTime;
+                float k = t / 0.45f;
+                _modelRoot.localRotation = Quaternion.Slerp(startRot, fallenRot, k);
+                _modelRoot.localPosition = Vector3.Lerp(_modelLocalPos, _modelLocalPos + Vector3.down * 0.35f, k);
+                yield return null;
+            }
+        }
+
+        /// <summary>Battle-royale death: collapse, lie a moment, then remove — no respawn (eliminated).</summary>
+        private IEnumerator EliminateRoutine()
+        {
+            yield return CollapseBody();
+            yield return new WaitForSeconds(3f);
+            SetVisible(false);
+            enabled = false; // stop acting; stays a dead (not-alive) combatant for the alive count
         }
 
         private void SpawnDeathBurst(Vector3 at)
@@ -388,26 +428,8 @@ namespace MyShooter.AI
 
         private IEnumerator RespawnRoutine()
         {
-            // Stop acting/being targetable, then visibly collapse to the ground (a lightweight ragdoll
-            // stand-in) so a kill reads clearly instead of the body standing frozen.
-            _cc.enabled = false;
-            _target = null;
-            if (_anim != null) _anim.enabled = false; // freeze the live pose so we can topple it
-
-            if (_modelRoot != null)
-            {
-                Quaternion startRot = _modelRoot.localRotation;
-                Quaternion fallenRot = Quaternion.Euler(88f, 0f, UnityEngine.Random.Range(-12f, 12f)) * startRot;
-                float t = 0f;
-                while (t < 0.45f)
-                {
-                    t += Time.deltaTime;
-                    float k = t / 0.45f;
-                    _modelRoot.localRotation = Quaternion.Slerp(startRot, fallenRot, k);
-                    _modelRoot.localPosition = Vector3.Lerp(_modelLocalPos, _modelLocalPos + Vector3.down * 0.35f, k);
-                    yield return null;
-                }
-            }
+            // Visibly collapse so a kill reads clearly, then respawn at the spawn point after the delay.
+            yield return CollapseBody();
 
             yield return new WaitForSeconds(Mathf.Max(0f, _respawnDelay - 0.45f));
 

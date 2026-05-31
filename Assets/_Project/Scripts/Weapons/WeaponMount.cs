@@ -63,6 +63,28 @@ namespace MyShooter.Weapons
             _instance.transform.localPosition = config.GripPositionOffset;
             _instance.transform.localRotation = Quaternion.Euler(config.GripEulerOffset);
             _instance.transform.localScale = Vector3.one * config.ModelScale;
+
+            // Match the host body's visibility so the weapon hides exactly when the body does. The local
+            // player's third-person body is rendered shadows-only (the player sees the first-person
+            // viewmodel instead), so its mounted weapon must not draw into the player's own camera —
+            // otherwise it shows up as a second gun when the camera dips (e.g. during a slide). Bots render
+            // their body normally, so their mounted weapon stays visible.
+            Renderer hostBody = FindHostBodyRenderer();
+            if (hostBody != null)
+            {
+                var shadowMode = hostBody.shadowCastingMode;
+                foreach (var r in _instance.GetComponentsInChildren<Renderer>(true))
+                    r.shadowCastingMode = shadowMode;
+            }
+        }
+
+        /// <summary>The host character's own body (skinned) renderer, excluding the mounted weapon.</summary>
+        private Renderer FindHostBodyRenderer()
+        {
+            foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (_instance == null || !r.transform.IsChildOf(_instance.transform))
+                    return r;
+            return null;
         }
 
         private Transform FindSocket()
