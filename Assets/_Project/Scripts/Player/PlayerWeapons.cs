@@ -26,6 +26,12 @@ namespace MyShooter.Player
         private float _baseFieldOfView;
         private bool _firePrev;
 
+        /// <summary>The equipped weapon (read-only), so view/animation systems can subscribe to its events.</summary>
+        public Weapon Weapon => _weapon;
+
+        /// <summary>True while the aim (ADS) input is held. Drives ADS pose on the viewmodel/animator.</summary>
+        public bool IsAiming => _input != null && _input.AimHeld;
+
         private void Awake()
         {
             if (_controller == null)

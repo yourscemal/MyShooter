@@ -70,9 +70,18 @@ namespace MyShooter.AI
         private Animator _anim;
         private static GameObject _soldierPrefab;
         private static bool _triedLoadPrefab;
+        // Shared parameter set with the player's animator (one controller serves both). MoveX/MoveY feed
+        // the 2D locomotion blend tree; Firing/Dead are held bools (a timer keeps Firing up for full-auto).
         private static readonly int SpeedHash = Animator.StringToHash("Speed");
+        private static readonly int MoveXHash = Animator.StringToHash("MoveX");
+        private static readonly int MoveYHash = Animator.StringToHash("MoveY");
+        private static readonly int GroundedHash = Animator.StringToHash("Grounded");
+        private static readonly int FiringHash = Animator.StringToHash("Firing");
         private static readonly int DeadHash = Animator.StringToHash("Dead");
-        private static readonly int FireHash = Animator.StringToHash("Fire");
+
+        [Tooltip("Seconds the firing pose is held after a shot so full-auto reads continuously.")]
+        [SerializeField] private float _fireHold = 0.15f;
+        private float _fireTimer;
 
         private Vector3 Eye => transform.position + Vector3.up * _eyeHeight;
 
@@ -126,7 +135,7 @@ namespace MyShooter.AI
             if (_target == null)
             {
                 ApplyGravity(Vector3.zero);
-                if (_anim != null) _anim.SetFloat(SpeedHash, 0f);
+                UpdateAnimator(Vector3.zero);
                 return;
             }
 
@@ -141,7 +150,7 @@ namespace MyShooter.AI
                 horizontal = flat * _moveSpeed;
             }
             ApplyGravity(horizontal);
-            if (_anim != null) _anim.SetFloat(SpeedHash, horizontal.magnitude);
+            UpdateAnimator(horizontal);
 
             if (canSee)
             {
@@ -149,6 +158,27 @@ namespace MyShooter.AI
                 if (MatchState.CombatEnabled && distance <= _attackRange && Time.time >= _nextAttackTime)
                     Attack();
             }
+        }
+
+        /// <summary>
+        /// Feeds the Soldier animator from steering: a 2D blend (local strafe/forward velocity normalized
+        /// to move speed) plus the held firing pose. Mirrors the player's animator so both use one controller.
+        /// </summary>
+        private void UpdateAnimator(Vector3 worldHorizontal)
+        {
+            _fireTimer = Mathf.Max(0f, _fireTimer - Time.deltaTime);
+            if (_anim == null) return;
+
+            Vector3 local = transform.InverseTransformDirection(worldHorizontal);
+            float norm = _moveSpeed > 0.01f ? Mathf.Clamp01(new Vector2(local.x, local.z).magnitude / _moveSpeed) : 0f;
+            Vector2 dir = new Vector2(local.x, local.z);
+            if (dir.sqrMagnitude > 0.0001f) dir = dir.normalized * norm; else dir = Vector2.zero;
+
+            _anim.SetFloat(MoveXHash, dir.x);
+            _anim.SetFloat(MoveYHash, dir.y);
+            _anim.SetFloat(SpeedHash, dir.magnitude);
+            _anim.SetBool(GroundedHash, _cc.enabled && _cc.isGrounded);
+            _anim.SetBool(FiringHash, _fireTimer > 0f);
         }
 
         private void ApplyGravity(Vector3 horizontal)
@@ -187,7 +217,7 @@ namespace MyShooter.AI
         private void Attack()
         {
             _nextAttackTime = Time.time + _attackCooldown;
-            if (_anim != null) _anim.SetTrigger(FireHash);
+            _fireTimer = _fireHold;
             SpawnMuzzleFlash();
             Vector3 origin = Eye;
             Vector3 aimAt = _target.transform.position + Vector3.up * 1.5f;
@@ -245,7 +275,7 @@ namespace MyShooter.AI
 
         private void OnDied(DamageInfo info)
         {
-            if (_anim != null) _anim.SetTrigger(DeadHash);
+            if (_anim != null) _anim.SetBool(DeadHash, true);
             SpawnDeathBurst(info.HitPoint != Vector3.zero ? info.HitPoint : transform.position + Vector3.up);
             StartCoroutine(RespawnRoutine());
         }
@@ -301,9 +331,10 @@ namespace MyShooter.AI
 
             if (_anim != null)
             {
-                _anim.ResetTrigger(DeadHash);
+                _anim.SetBool(DeadHash, false);
                 _anim.SetFloat(SpeedHash, 0f);
-                _anim.Play("Idle", 0, 0f);
+                _anim.SetFloat(MoveXHash, 0f);
+                _anim.SetFloat(MoveYHash, 0f);
             }
         }
 

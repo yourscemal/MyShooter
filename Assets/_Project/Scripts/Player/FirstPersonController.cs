@@ -88,6 +88,13 @@ namespace MyShooter.Player
         /// <summary><see cref="PlanarSpeed"/> as a 0..1 fraction of sprint speed (for scaling feel/audio).</summary>
         public float NormalizedSpeed => _sprintSpeed > 0f ? Mathf.Clamp01(PlanarSpeed / _sprintSpeed) : 0f;
 
+        /// <summary>
+        /// Velocity in the body's local space (x = strafe, z = forward/back), with the vertical
+        /// component zeroed. Used to drive a 2D locomotion blend tree so the animator can pick
+        /// strafe/forward/back clips, not just a scalar speed.
+        /// </summary>
+        public Vector3 LocalPlanarVelocity { get; private set; }
+
         /// <summary>Raised when the character touches down after being airborne. Argument is the downward
         /// impact speed in m/s (larger = harder landing) — used to scale landing dip and audio.</summary>
         public event Action<float> Landed;
@@ -104,6 +111,12 @@ namespace MyShooter.Player
                 _cameraPivot = ViewCamera.transform;
             if (_cameraFeel == null)
                 _cameraFeel = GetComponentInChildren<CameraFeel>();
+
+            // Apply persisted look settings from the menu (sensitivity multiplier + invert-Y).
+            float lookScale = GameSettings.LookSensitivity;
+            _pointerSensitivity *= lookScale;
+            _stickSensitivity *= lookScale;
+            _invertY = GameSettings.InvertY;
 
             _yaw = transform.eulerAngles.y;
             _cameraRestLocalPosition = _cameraPivot != null ? _cameraPivot.localPosition : Vector3.zero;
@@ -258,6 +271,11 @@ namespace MyShooter.Player
 
             Vector3 v = _controller.velocity;
             PlanarSpeed = new Vector2(v.x, v.z).magnitude;
+
+            Vector3 localV = transform.InverseTransformDirection(v);
+            localV.y = 0f;
+            LocalPlanarVelocity = localV;
+
             _wasGrounded = grounded;
         }
     }

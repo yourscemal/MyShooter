@@ -133,6 +133,49 @@ namespace MyShooter.Player
             AddPart(material, "Barrel", new Vector3(0f, 0.012f, 0.24f), new Vector3(0.03f, 0.03f, 0.22f));
             AddPart(material, "Grip", new Vector3(0f, -0.09f, -0.06f), new Vector3(0.05f, 0.12f, 0.06f));
             AddPart(material, "Magazine", new Vector3(0f, -0.08f, 0.06f), new Vector3(0.04f, 0.1f, 0.05f));
+
+            BuildArms();
+        }
+
+        /// <summary>
+        /// Adds placeholder first-person arms so the player sees hands holding the weapon: a rear hand on
+        /// the grip and a forward hand supporting the barrel, each with a forearm angled back toward the
+        /// camera. Primitive stand-ins for a rigged arms mesh (Phase 3) — they share the viewmodel transform
+        /// so they kick and swing to ADS with the gun.
+        /// </summary>
+        private void BuildArms()
+        {
+            var skin = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            if (skin.HasProperty("_BaseColor"))
+                skin.SetColor("_BaseColor", new Color(0.62f, 0.46f, 0.36f, 1f)); // neutral skin tone
+            if (skin.HasProperty("_Smoothness"))
+                skin.SetFloat("_Smoothness", 0.2f);
+
+            // Rear hand + forearm on the grip (comes in from lower-right).
+            AddArmPart(skin, "RearHand", new Vector3(0.02f, -0.085f, -0.05f),
+                new Vector3(0.05f, 0.05f, 0.09f), Quaternion.identity);
+            AddArmPart(skin, "RearForearm", new Vector3(0.07f, -0.16f, -0.16f),
+                new Vector3(0.05f, 0.05f, 0.22f), Quaternion.Euler(-35f, 18f, 0f));
+
+            // Forward support hand + forearm under the barrel (comes in from lower-left).
+            AddArmPart(skin, "FrontHand", new Vector3(-0.01f, -0.03f, 0.16f),
+                new Vector3(0.05f, 0.05f, 0.08f), Quaternion.identity);
+            AddArmPart(skin, "FrontForearm", new Vector3(-0.08f, -0.12f, 0.04f),
+                new Vector3(0.05f, 0.05f, 0.24f), Quaternion.Euler(-28f, -28f, 0f));
+        }
+
+        private void AddArmPart(Material material, string name, Vector3 localPos, Vector3 scale, Quaternion localRot)
+        {
+            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            part.name = name;
+            var col = part.GetComponent<Collider>();
+            if (col != null)
+                Destroy(col);
+            part.transform.SetParent(transform, false);
+            part.transform.localPosition = localPos;
+            part.transform.localRotation = localRot;
+            part.transform.localScale = scale;
+            part.GetComponent<MeshRenderer>().sharedMaterial = material;
         }
 
         private void AddPart(Material material, string name, Vector3 localPos, Vector3 scale)

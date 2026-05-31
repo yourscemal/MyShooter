@@ -109,3 +109,15 @@ InitTestScene*.unity*
 # --- Imported Unity Asset Store packs (re-downloadable; too big for git) ---
 /[Aa]ssets/LeartesStudios/
 /[Aa]ssets/LeartesStudios.meta
+
+# --- Project-specific ---
+
+# macOS / OS filesystem junk
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+
+# Unity scene/asset auto-recovery backups (editor crash dumps, can be huge)
+/[Aa]ssets/_Recovery/
+/[Aa]ssets/_Recovery.meta
