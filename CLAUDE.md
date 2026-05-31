@@ -57,15 +57,21 @@ multiplayer FPS built in Unity 6.
 
 ### Running Code / Driving the Editor (always active)
 
-- **Never** assume you can drive the Unity Editor, enter Play mode, run builds, or run test suites on
-  my behalf. I run the game and enter Play mode myself unless I explicitly ask you to.
-- There is **no Unity MCP / editor bridge exposed** to the assistant in this environment, despite the
-  `com.coplaydev.unity-mcp` package being in the manifest. Work by authoring files (C#, `.meta`,
-  scene/asset YAML).
-- **Do** verify your C# compiles after edits — the editor auto-compiles on file save. Read the result
-  from the editor log instead of guessing (see [Verifying changes](#verifying-changes)).
-- If you believe you need me to enter Play mode or run a build to validate something, **ask first**
-  and wait.
+- **The Unity MCP bridge may be online.** It is exposed under two server names — `mcp__unityMCP__*`
+  (lowercase) and `mcp__UnityMCP__*` (capital U); the **capital-`UnityMCP`** one is the live bridge
+  (HTTP `http://127.0.0.1:8080/mcp`). The lowercase server returns "No Unity Editor instances found" for
+  everything except `telemetry_status`, so always drive the editor through **`mcp__UnityMCP__*`**. Confirm
+  it's live by calling `mcp__UnityMCP__execute_code` (action `execute`, `return` a value); a green
+  "Session Active" dot in the MCP-for-Unity window alone is not proof the case you're calling is right.
+- **When the bridge is online, you have full control without asking** — drive the editor, rebuild
+  `.controller`/scene/asset state via `execute_code`, wire components, **and enter Play mode** (and stop
+  it) to verify behaviour and screenshot results. Prefer the bridge over hand-authoring fragile YAML.
+  `execute_code` runs as a method body: no top-level `using` directives — fully-qualify types
+  (`System.Text.StringBuilder`, `UnityEditor.Animations.AnimatorController`, `UnityEngine.Object.…`).
+- **When the bridge is offline**, fall back to authoring files (C#, `.meta`, scene/asset YAML) and do
+  **not** assume you can enter Play mode, run builds, or run tests — ask first and wait. Verify C#
+  compiles from the editor log (see [Verifying changes](#verifying-changes)).
+- Still **never** commit or push on my behalf (see Git Workflow) regardless of bridge state.
 
 ---
 

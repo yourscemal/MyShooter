@@ -37,8 +37,9 @@ day one to run on **desktop (keyboard/mouse + gamepad) and mobile (touch)** from
 ### Run it
 1. Clone the repo and open the folder in **Unity Hub → Add → Open**.
 2. Let Unity import (first import builds the `Library/`, which is git-ignored).
-3. Open **`Assets/_Project/Scenes/Playground.unity`**.
-4. Press **Play**.
+3. Open **`Assets/_Project/Scenes/MainMenu.unity`** (build index 0) and press **Play** — use the menu to
+   pick a map (Playground / Alley) and start. To skip the menu, open
+   **`Assets/_Project/Scenes/Playground.unity`** directly and press Play.
 
 ### Controls
 
@@ -74,12 +75,14 @@ Assets/
       Level/   [MyShooter.Level]    # ArenaBuilder + Atmosphere — runtime greybox map, sky/fog/lighting
       Player/  [MyShooter.Player]   # FirstPersonController + PlayerWeapons + WeaponViewmodel + PlayerRespawn
                                     #   + CameraFeel (headbob/shake/dip) + PlayerAudio (fire/steps/land/hurt)
-      UI/      [MyShooter.UI]       # MobileControlsHUD + CombatHUD + Virtual{Joystick,TouchLook,Button}
+      UI/      [MyShooter.UI]       # MainMenuController + MobileControlsHUD + CombatHUD/MatchHUD + Virtual{Joystick,TouchLook,Button}
     Tests/
       EditMode/ [MyShooter.Tests.EditMode]   # NUnit edit-mode tests (input + health)
     Settings/ InputReader.asset      # shared input asset referenced by player + HUD
               Weapons/AssaultRifle.asset    # WeaponConfig instance
-    Scenes/   Playground.unity       # Phase 1/2 test level (player, weapon, targets)
+    Scenes/   MainMenu.unity         # entry point (build 0): play/map-select, settings, quit
+              Playground.unity       # gameplay level (player, weapon, bots, targets)
+              Alley.unity            # alternate map
   Materials/                        # Red / Gray test materials
   Settings/                         # URP pipeline + renderer assets (template)
 docs/

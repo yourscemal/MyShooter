@@ -141,10 +141,28 @@ migrate later — the call sites don't change when authored assets replace the g
 - [x] Controller exposes motion state (`IsGrounded/IsMoving/IsSprinting/IsCrouching/PlanarSpeed/
   NormalizedSpeed`) + `Landed`/`Jumped` events so feel/audio read state without coupling to internals.
 - [x] `ProceduralSfxTests` edit-mode suite (valid mono clips, in-range samples, deterministic output).
-- [ ] Animated viewmodel (skinned arms + weapon, fire/reload/ADS clips). The placeholder
-  `WeaponViewmodel` already inherits camera bob/shake (it parents under the camera) and animates
-  hip↔ADS + fire kick; full animated arms need authored assets and are deferred.
-- [ ] Third-person rig for other players (pairs with the Phase 4 networked-player work).
+- [x] **Animated third-person Soldier rig** (`PlayerAnimator` Player, `BotAnimator`/`EnemyBot` AI) on a
+  shared Mixamo-humanoid `Soldier.controller`: a 2D Cartesian locomotion blend tree (idle / walk / run /
+  walk-back / run-back / strafe L-R driven by `MoveX`/`MoveY`) plus Jump, Fire, Reload, and Death states.
+  Both the player and the bots drive the **same** parameter set (`Speed, MoveX, MoveY, Grounded, Aiming,
+  Firing, Reloading, Jump, Dead`), so one controller serves all characters. Mixamo clips that imported as
+  *Generic* are converted to *Humanoid* (avatar copied from the Eve rig) so they retarget; locomotion
+  clips are forced to loop. The controller is rebuilt in-code in the editor (preserving its asset GUID so
+  the prefab reference stays valid) rather than hand-authored.
+- [x] **Visible own body in first person** — the player now carries the rigged `SoldierBody` (so you see
+  your legs/torso/arms and it casts a shadow); the head bone is scaled to ~zero and the camera near-clip
+  tightened to 0.02 so the head never occludes the first-person view. The placeholder `WeaponViewmodel`
+  now also builds first-person **arms/hands** on the gun (rear grip hand + forward support hand), and
+  still animates hip↔ADS + fire kick. A fully skinned authored arms mesh remains a later polish item.
+- [ ] Surface-typed footsteps/impacts (different sounds per material) — needs a surface tagging system.
+
+### ✅ Main menu (Phase 5 content, landed alongside Phase 3)
+- [x] **`MainMenuController`** (UI) builds a runtime menu (title banner + credits, three swappable panels):
+  **Play** → map (Playground / Alley) + mode select → Start; **Settings** (look sensitivity, master
+  volume, invert-Y); **Quit**. Selections and settings persist via **`GameSettings`** (Core, PlayerPrefs)
+  and are consumed at gameplay startup — `FirstPersonController` reads sensitivity/invert-Y, audio reads
+  master volume. New `MainMenu.unity` scene is build-index 0 (entry point); Playground = 1, Alley = 2.
+- [ ] Third-person rig polish for networked other-players (pairs with the Phase 4 networking work).
 - [ ] Surface-typed footsteps/impacts (different sounds per material) — needs a surface tagging system.
 
 **Environment greybox (early Phase 5 content, landed alongside Phase 3):** `MyShooter.Level` —
