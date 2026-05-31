@@ -236,6 +236,8 @@ MonoBehaviour:
     SceneName: Playground
   - DisplayName: Alley
     SceneName: Alley
+  - DisplayName: Industrial
+    SceneName: Industrial
   _modes:
   - Team Deathmatch
 --- !u!4 &1382329501

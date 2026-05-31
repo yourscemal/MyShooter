@@ -44,7 +44,15 @@ namespace MyShooter.AI
         [Header("Life")]
         [SerializeField] private float _respawnDelay = 4f;
 
-        [Header("Team colours")]
+        [Header("Tactics")]
+        [Tooltip("Distance the bot tries to hold from its target while fighting (circle-strafes around it).")]
+        [SerializeField] private float _preferredRange = 16f;
+        [Tooltip("Sideways circle-strafe speed while engaged.")]
+        [SerializeField] private float _strafeSpeed = 2.4f;
+        [Tooltip("When health fraction drops to/below this, the bot breaks contact and falls back.")]
+        [SerializeField] private float _retreatHealthFraction = 0.3f;
+
+        [Header("Team colours (name tag only — bodies keep their real skin)")]
         [SerializeField] private Color _teamAColor = new(0.2f, 0.5f, 0.95f, 1f);
         [SerializeField] private Color _teamBColor = new(0.9f, 0.22f, 0.2f, 1f);
 
@@ -61,6 +69,11 @@ namespace MyShooter.AI
         private Quaternion _spawnRotation;
         private float _verticalVelocity;
         private float _nextAttackTime;
+
+        private int _strafeDir = 1;
+        private float _nextStrafeFlipTime;
+        private Transform _modelRoot;     // instantiated soldier model (collapsed on death)
+        private Vector3 _modelLocalPos;
 
         private Renderer[] _renderers;
         private MaterialPropertyBlock _mpb;
@@ -157,12 +170,8 @@ namespace MyShooter.AI
             float distance = toTarget.magnitude;
             bool canSee = distance <= _detectionRange && HasLineOfSight();
 
-            Vector3 horizontal = Vector3.zero;
-            if (canSee && distance > _stopDistance)
-            {
-                Vector3 flat = new Vector3(toTarget.x, 0f, toTarget.z).normalized;
-                horizontal = flat * _moveSpeed;
-            }
+            Vector3 horizontal = ComputeTacticalMove(toTarget, distance, canSee);
+            horizontal = AvoidObstacles(horizontal);
             ApplyGravity(horizontal);
             UpdateAnimator(horizontal);
 
@@ -193,6 +202,54 @@ namespace MyShooter.AI
             _anim.SetFloat(SpeedHash, dir.magnitude);
             _anim.SetBool(GroundedHash, _cc.enabled && _cc.isGrounded);
             _anim.SetBool(FiringHash, _fireTimer > 0f);
+        }
+
+        /// <summary>
+        /// Tactical steering instead of a dumb straight-line charge: hold a preferred fighting distance,
+        /// circle-strafe (flipping direction unpredictably) so the bot is a moving target, push in when too
+        /// far and back off when too close, and break contact + juke when badly hurt. When it can't see the
+        /// target it advances to re-acquire.
+        /// </summary>
+        private Vector3 ComputeTacticalMove(Vector3 toTarget, float distance, bool canSee)
+        {
+            Vector3 flat = new Vector3(toTarget.x, 0f, toTarget.z);
+            Vector3 dir = flat.sqrMagnitude > 0.0001f ? flat.normalized : transform.forward;
+
+            if (!canSee)
+                return dir * _moveSpeed; // chase to regain line of sight
+
+            if (Time.time >= _nextStrafeFlipTime)
+            {
+                _strafeDir = UnityEngine.Random.value < 0.5f ? -1 : 1;
+                _nextStrafeFlipTime = Time.time + UnityEngine.Random.Range(1.2f, 2.8f);
+            }
+            Vector3 strafe = Vector3.Cross(Vector3.up, dir) * _strafeDir;
+
+            if (_health.Normalised <= _retreatHealthFraction)
+                return (-dir * 0.9f + strafe * 0.5f).normalized * _moveSpeed; // wounded: fall back, juke
+
+            Vector3 move = strafe * _strafeSpeed;
+            if (distance > _preferredRange + 2f) move += dir * _moveSpeed;        // close the gap
+            else if (distance < _preferredRange - 4f) move += -dir * _moveSpeed;  // create space
+            return Vector3.ClampMagnitude(move, _moveSpeed);
+        }
+
+        /// <summary>Slides around walls/props: if the path ahead is blocked, pick an open side direction.</summary>
+        private Vector3 AvoidObstacles(Vector3 desired)
+        {
+            if (desired.sqrMagnitude < 0.01f)
+                return desired;
+            Vector3 origin = transform.position + Vector3.up * 0.6f;
+            Vector3 move = desired.normalized;
+            if (!Physics.Raycast(origin, move, 1.7f, _sightMask, QueryTriggerInteraction.Ignore))
+                return desired;
+            Vector3 left = Quaternion.Euler(0f, -55f, 0f) * move;
+            Vector3 right = Quaternion.Euler(0f, 55f, 0f) * move;
+            if (!Physics.Raycast(origin, left, 1.7f, _sightMask, QueryTriggerInteraction.Ignore))
+                return left * desired.magnitude;
+            if (!Physics.Raycast(origin, right, 1.7f, _sightMask, QueryTriggerInteraction.Ignore))
+                return right * desired.magnitude;
+            return Vector3.zero; // boxed in — hold position
         }
 
         private void ApplyGravity(Vector3 horizontal)
@@ -331,15 +388,39 @@ namespace MyShooter.AI
 
         private IEnumerator RespawnRoutine()
         {
-            // Leave the body visible so the death animation plays; just stop it acting/being targetable.
+            // Stop acting/being targetable, then visibly collapse to the ground (a lightweight ragdoll
+            // stand-in) so a kill reads clearly instead of the body standing frozen.
             _cc.enabled = false;
             _target = null;
+            if (_anim != null) _anim.enabled = false; // freeze the live pose so we can topple it
 
-            yield return new WaitForSeconds(_respawnDelay);
+            if (_modelRoot != null)
+            {
+                Quaternion startRot = _modelRoot.localRotation;
+                Quaternion fallenRot = Quaternion.Euler(88f, 0f, UnityEngine.Random.Range(-12f, 12f)) * startRot;
+                float t = 0f;
+                while (t < 0.45f)
+                {
+                    t += Time.deltaTime;
+                    float k = t / 0.45f;
+                    _modelRoot.localRotation = Quaternion.Slerp(startRot, fallenRot, k);
+                    _modelRoot.localPosition = Vector3.Lerp(_modelLocalPos, _modelLocalPos + Vector3.down * 0.35f, k);
+                    yield return null;
+                }
+            }
 
+            yield return new WaitForSeconds(Mathf.Max(0f, _respawnDelay - 0.45f));
+
+            // Respawn: stand the body back up at the spawn point and re-enable everything.
             transform.SetPositionAndRotation(_spawnPosition, _spawnRotation);
             _verticalVelocity = 0f;
+            if (_modelRoot != null)
+            {
+                _modelRoot.localRotation = Quaternion.identity;
+                _modelRoot.localPosition = _modelLocalPos;
+            }
             _cc.enabled = true;
+            if (_anim != null) _anim.enabled = true;
             _health.ResetHealth();
             SetVisible(true);
 
@@ -358,7 +439,7 @@ namespace MyShooter.AI
         {
             bool teamA = _combatant != null && _combatant.Team == Team.A;
             Color teamColor = teamA ? _teamAColor : _teamBColor;
-            SetColor(teamColor);
+            // Bodies keep their imported soldier skin; team identity is conveyed by the name tag colour only.
             if (_nameLabel != null)
             {
                 _nameLabel.color = teamColor;
@@ -398,6 +479,8 @@ namespace MyShooter.AI
                 var model = Instantiate(_soldierPrefab, transform);
                 model.transform.localPosition = Vector3.zero;
                 model.transform.localRotation = Quaternion.identity;
+                _modelRoot = model.transform;
+                _modelLocalPos = _modelRoot.localPosition;
                 _anim = model.GetComponentInChildren<Animator>();
                 _renderers = model.GetComponentsInChildren<Renderer>(true);
                 return;

@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 91873a6657864190b57b9f86e2ab1fea, type: 3}
+  m_Name: MP7
+  m_EditorClassIdentifier: MyShooter.Weapons::MyShooter.Weapons.WeaponConfig
+  DisplayName: MP7
+  FireMode: 1
+  Damage: 14
+  FireRate: 900
+  Range: 120
+  SpreadDegrees: 2
+  AdsSpreadMultiplier: 0.3
+  HitMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  MagazineSize: 40
+  ReserveAmmo: 160
+  ReloadTime: 1.7
+  AdsFieldOfView: 55
+  AdsTransitionSpeed: 16
+  RecoilVertical: 0.7
+  RecoilHorizontal: 0.3
+  RecoilRecoverySpeed: 12
+  Model: {fileID: 5613363016151971714, guid: a59b0609ea2fa5f44823a30f5c7ce800, type: 3}
+  GripPositionOffset: {x: 0, y: 0, z: 0}
+  GripEulerOffset: {x: 0, y: 0, z: 0}
+  ModelScale: 0.026
+  MuzzleLocalPosition: {x: 0, y: 0, z: 0.3}
+  HipLocalPosition: {x: 0.18, y: -0.18, z: 0.34}
+  HipLocalEuler: {x: 0, y: 0, z: 0}
+  AdsLocalPosition: {x: 0, y: -0.06, z: 0.28}
+  AdsLocalEuler: {x: 0, y: 0, z: 0}
