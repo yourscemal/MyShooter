@@ -12,11 +12,17 @@ namespace MyShooter.Combat
     public class Health : MonoBehaviour, IDamageable
     {
         [SerializeField] private float _maxHealth = 100f;
+        [Tooltip("Optional armour/shield pool that soaks damage before health (0 = none). Set on the player.")]
+        [SerializeField] private float _maxArmor = 0f;
 
         public float Max => _maxHealth;
         public float Current { get; private set; }
         public bool IsAlive => Current > 0f;
         public float Normalised => _maxHealth > 0f ? Current / _maxHealth : 0f;
+
+        public float MaxArmor => _maxArmor;
+        public float Armor { get; private set; }
+        public float ArmorNormalised => _maxArmor > 0f ? Armor / _maxArmor : 0f;
 
         /// <summary>Raised on every non-lethal and lethal hit.</summary>
         public event Action<DamageInfo> Damaged;
@@ -24,11 +30,15 @@ namespace MyShooter.Combat
         public event Action<DamageInfo> Died;
         /// <summary>Raised whenever current/max changes (current, max).</summary>
         public event Action<float, float> Changed;
+        /// <summary>Raised whenever armour changes (current, max).</summary>
+        public event Action<float, float> ArmorChanged;
 
         private void OnEnable()
         {
             Current = _maxHealth;
+            Armor = _maxArmor;
             Changed?.Invoke(Current, _maxHealth);
+            ArmorChanged?.Invoke(Armor, _maxArmor);
         }
 
         public void TakeDamage(in DamageInfo info)
@@ -36,7 +46,16 @@ namespace MyShooter.Combat
             if (!IsAlive)
                 return;
 
-            Current = Mathf.Max(0f, Current - info.Amount);
+            float remaining = info.Amount;
+            if (Armor > 0f)
+            {
+                float absorbed = Mathf.Min(Armor, remaining);
+                Armor -= absorbed;
+                remaining -= absorbed;
+                ArmorChanged?.Invoke(Armor, _maxArmor);
+            }
+
+            Current = Mathf.Max(0f, Current - remaining);
             Changed?.Invoke(Current, _maxHealth);
             Damaged?.Invoke(info);
 
@@ -48,7 +67,16 @@ namespace MyShooter.Combat
         public void ResetHealth()
         {
             Current = _maxHealth;
+            Armor = _maxArmor;
             Changed?.Invoke(Current, _maxHealth);
+            ArmorChanged?.Invoke(Armor, _maxArmor);
+        }
+
+        /// <summary>Adds armour (e.g. from a pickup), clamped to max.</summary>
+        public void AddArmor(float amount)
+        {
+            Armor = Mathf.Clamp(Armor + amount, 0f, _maxArmor);
+            ArmorChanged?.Invoke(Armor, _maxArmor);
         }
     }
 }

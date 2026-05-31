@@ -58,6 +58,19 @@ namespace MyShooter.Weapons
         private void Start() => AmmoChanged?.Invoke(Magazine, Reserve);
 
         /// <summary>
+        /// Swaps the active weapon definition (loadout switching). Pass remembered ammo to restore a slot's
+        /// state, or leave them negative to refill from the config. Cancels any in-progress reload.
+        /// </summary>
+        public void Equip(WeaponConfig config, int magazine = -1, int reserve = -1)
+        {
+            _config = config;
+            IsReloading = false;
+            Magazine = magazine >= 0 ? magazine : (config != null ? config.MagazineSize : 0);
+            Reserve = reserve >= 0 ? reserve : (config != null ? config.ReserveAmmo : 0);
+            AmmoChanged?.Invoke(Magazine, Reserve);
+        }
+
+        /// <summary>
         /// Attempts to fire one round along the given ray. Returns true if a shot actually went off
         /// (respects fire rate, ammo, and reload state). <paramref name="aiming"/> tightens spread.
         /// </summary>

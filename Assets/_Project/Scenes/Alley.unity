@@ -47463,6 +47463,8 @@ GameObject:
   - component: {fileID: 349714333}
   - component: {fileID: 349714332}
   - component: {fileID: 349714331}
+  - component: {fileID: 349714339}
+  - component: {fileID: 349714338}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -47487,6 +47489,9 @@ MonoBehaviour:
   _health: {fileID: 349714333}
   _strideLength: 2.2
   _footstepVolume: 0.5
+  _surfaceMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
   _fireVolume: 0.7
   _reloadVolume: 0.8
   _hurtVolume: 0.9
@@ -47517,6 +47522,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _maxHealth: 100
+  _maxArmor: 50
 --- !u!114 &349714334
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -47561,6 +47567,20 @@ MonoBehaviour:
   _standHeight: 1.8
   _crouchHeight: 1.1
   _crouchLerpSpeed: 10
+  _tacSprintSpeed: 9.5
+  _tacSprintRampTime: 0.7
+  _slideSpeed: 11
+  _slideFriction: 13
+  _slideMinSpeed: 3.8
+  _slideHeight: 0.9
+  _slideMaxTime: 1.1
+  _slideCooldown: 0.45
+  _mantleMaxHeight: 1.5
+  _mantleReach: 0.6
+  _mantleDuration: 0.35
+  _mantleMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
 --- !u!143 &349714336
 CharacterController:
   m_ObjectHideFlags: 0
@@ -47602,6 +47622,45 @@ Transform:
   - {fileID: 109443381}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &349714338
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 349714330}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de1ed150aa82f41fc97411724e18e3c9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MyShooter.Player::MyShooter.Player.GrenadeThrower
+  _input: {fileID: 11400000, guid: 05fc8172995d438cbfa14191d97f729d, type: 2}
+  _camera: {fileID: 0}
+  _maxCount: 2
+  _throwForce: 16
+  _upBoost: 2.5
+  _fuse: 2.5
+  _radius: 6
+  _maxDamage: 120
+  _grenadeScale: 0.18
+--- !u!114 &349714339
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 349714330}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a32150dfe806f4061893229a133ba88f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MyShooter.Player::MyShooter.Player.PlayerLoadout
+  _input: {fileID: 11400000, guid: 05fc8172995d438cbfa14191d97f729d, type: 2}
+  _weapon: {fileID: 1540619270}
+  _bodyMount: {fileID: 0}
+  _weapons:
+  - {fileID: 11400000, guid: 1b667c0d6fd547cd9c25117060373e12, type: 2}
+  - {fileID: 0}
 --- !u!1001 &352797485
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -242643,10 +242702,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _weapon: {fileID: 1540619270}
   _playerHealth: {fileID: 349714333}
+  _loadout: {fileID: 0}
+  _grenades: {fileID: 0}
   _crosshairColor: {r: 1, g: 1, b: 1, a: 0.75}
   _hitmarkerColor: {r: 1, g: 0.3, b: 0.3, a: 1}
-  _hitmarkerFadeSpeed: 6
-  _damageFlashFadeSpeed: 2.5
 --- !u!114 &1867275238
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -242708,7 +242767,8 @@ MonoBehaviour:
   _teamBSpawnCenter: {x: -2, y: 1, z: 22}
   _spawnSpread: 5
   _scoreLimit: 50
-  _matchTime: 0
+  _countdownSeconds: 3
+  _restartSeconds: 6
 --- !u!114 &1867275242
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -242721,14 +242781,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c93e05faa8f0a44cc9eed23468baa9c4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: MyShooter.Level::MyShooter.Level.PostFx
-  _enablePostProcessing: 1
-  _enableAntialiasing: 1
-  _bloomIntensity: 0.7
-  _bloomThreshold: 1
-  _postExposure: 0.15
-  _contrast: 12
-  _saturation: 10
-  _vignetteIntensity: 0.28
 --- !u!1001 &1868154776
 PrefabInstance:
   m_ObjectHideFlags: 0

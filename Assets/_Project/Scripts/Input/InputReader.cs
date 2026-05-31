@@ -38,6 +38,8 @@ namespace MyShooter.GameInput
         // ---- Discrete (momentary) events -------------------------------------------------
         public event Action JumpPerformed;
         public event Action ReloadPerformed;
+        public event Action SwapWeaponPerformed;
+        public event Action GrenadePerformed;
 
         // ---- Continuous axes (polled by gameplay each frame) -----------------------------
 
@@ -78,7 +80,7 @@ namespace MyShooter.GameInput
         // ---- Backing input actions -------------------------------------------------------
         private InputActionAsset _asset;
         private InputActionMap _playerMap;
-        private InputAction _move, _look, _jump, _sprint, _crouch, _fire, _aim, _reload;
+        private InputAction _move, _look, _jump, _sprint, _crouch, _fire, _aim, _reload, _swapWeapon, _grenade;
         private bool _callbacksHooked;
         private bool _lookFromPointer;
 
@@ -171,6 +173,14 @@ namespace MyShooter.GameInput
             _reload = _playerMap.AddAction("Reload", InputActionType.Button);
             _reload.AddBinding("<Keyboard>/r");
             _reload.AddBinding("<Gamepad>/buttonWest");
+
+            _swapWeapon = _playerMap.AddAction("SwapWeapon", InputActionType.Button);
+            _swapWeapon.AddBinding("<Keyboard>/q");
+            _swapWeapon.AddBinding("<Gamepad>/buttonNorth");
+
+            _grenade = _playerMap.AddAction("Grenade", InputActionType.Button);
+            _grenade.AddBinding("<Keyboard>/g");
+            _grenade.AddBinding("<Gamepad>/rightShoulder");
         }
 
         private void HookCallbacks()
@@ -178,6 +188,8 @@ namespace MyShooter.GameInput
             _jump.performed += OnJump;
             _reload.performed += OnReload;
             _look.performed += OnLook;
+            _swapWeapon.performed += OnSwapWeapon;
+            _grenade.performed += OnGrenade;
             _callbacksHooked = true;
         }
 
@@ -186,11 +198,15 @@ namespace MyShooter.GameInput
             _jump.performed -= OnJump;
             _reload.performed -= OnReload;
             _look.performed -= OnLook;
+            _swapWeapon.performed -= OnSwapWeapon;
+            _grenade.performed -= OnGrenade;
             _callbacksHooked = false;
         }
 
         private void OnJump(InputAction.CallbackContext _) => JumpPerformed?.Invoke();
         private void OnReload(InputAction.CallbackContext _) => ReloadPerformed?.Invoke();
+        private void OnSwapWeapon(InputAction.CallbackContext _) => SwapWeaponPerformed?.Invoke();
+        private void OnGrenade(InputAction.CallbackContext _) => GrenadePerformed?.Invoke();
         private void OnLook(InputAction.CallbackContext ctx) => _lookFromPointer = ctx.control.device is Pointer;
 
         private static Vector2 ReadVector(InputAction action) =>
@@ -237,5 +253,7 @@ namespace MyShooter.GameInput
 
         public void TriggerVirtualJump() => JumpPerformed?.Invoke();
         public void TriggerVirtualReload() => ReloadPerformed?.Invoke();
+        public void TriggerVirtualSwapWeapon() => SwapWeaponPerformed?.Invoke();
+        public void TriggerVirtualGrenade() => GrenadePerformed?.Invoke();
     }
 }

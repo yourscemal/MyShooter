@@ -710,6 +710,8 @@ GameObject:
   - component: {fileID: 1000106}
   - component: {fileID: 1000107}
   - component: {fileID: 1000108}
+  - component: {fileID: 566441077}
+  - component: {fileID: 1000109}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -788,6 +790,20 @@ MonoBehaviour:
   _standHeight: 1.8
   _crouchHeight: 1.1
   _crouchLerpSpeed: 10
+  _tacSprintSpeed: 9.5
+  _tacSprintRampTime: 0.7
+  _slideSpeed: 11
+  _slideFriction: 13
+  _slideMinSpeed: 3.8
+  _slideHeight: 0.9
+  _slideMaxTime: 1.1
+  _slideCooldown: 0.45
+  _mantleMaxHeight: 1.5
+  _mantleReach: 0.6
+  _mantleDuration: 0.35
+  _mantleMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
 --- !u!114 &1000104
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -817,6 +833,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _maxHealth: 100
+  _maxArmor: 50
 --- !u!114 &1000106
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -872,6 +889,27 @@ MonoBehaviour:
   _health: {fileID: 0}
   _locomotionDamp: 12
   _fireHold: 0.12
+--- !u!114 &1000109
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1000100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de1ed150aa82f41fc97411724e18e3c9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MyShooter.Player::MyShooter.Player.GrenadeThrower
+  _input: {fileID: 11400000, guid: 05fc8172995d438cbfa14191d97f729d, type: 2}
+  _camera: {fileID: 0}
+  _maxCount: 2
+  _throwForce: 16
+  _upBoost: 2.5
+  _fuse: 2.5
+  _radius: 6
+  _maxDamage: 120
+  _grenadeScale: 0.18
 --- !u!1 &1000110
 GameObject:
   m_ObjectHideFlags: 0
@@ -1149,10 +1187,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _weapon: {fileID: 1000122}
   _playerHealth: {fileID: 1000105}
+  _loadout: {fileID: 0}
+  _grenades: {fileID: 0}
   _crosshairColor: {r: 1, g: 1, b: 1, a: 0.75}
   _hitmarkerColor: {r: 1, g: 0.3, b: 0.3, a: 1}
-  _hitmarkerFadeSpeed: 6
-  _damageFlashFadeSpeed: 2.5
 --- !u!114 &1000204
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1373,6 +1411,24 @@ MonoBehaviour:
   _socket: {fileID: 0}
   _config: {fileID: 11400000, guid: 1b667c0d6fd547cd9c25117060373e12, type: 2}
   _handBoneName: mixamorig:RightHand
+--- !u!114 &566441077
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1000100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a32150dfe806f4061893229a133ba88f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MyShooter.Player::MyShooter.Player.PlayerLoadout
+  _input: {fileID: 11400000, guid: 05fc8172995d438cbfa14191d97f729d, type: 2}
+  _weapon: {fileID: 1000122}
+  _bodyMount: {fileID: 0}
+  _weapons:
+  - {fileID: 11400000, guid: 1b667c0d6fd547cd9c25117060373e12, type: 2}
+  - {fileID: 11400000, guid: 426b80d21ffc44e4d937b344bc0ac760, type: 2}
 --- !u!1 &91205996870303859
 GameObject:
   m_ObjectHideFlags: 0
