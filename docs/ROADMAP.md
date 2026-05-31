@@ -142,19 +142,27 @@ migrate later — the call sites don't change when authored assets replace the g
   NormalizedSpeed`) + `Landed`/`Jumped` events so feel/audio read state without coupling to internals.
 - [x] `ProceduralSfxTests` edit-mode suite (valid mono clips, in-range samples, deterministic output).
 - [x] **Animated third-person Soldier rig** (`PlayerAnimator` Player, `BotAnimator`/`EnemyBot` AI) on a
-  shared Mixamo-humanoid `Soldier.controller`: a 2D Cartesian locomotion blend tree (idle / walk / run /
-  walk-back / run-back / strafe L-R driven by `MoveX`/`MoveY`) plus Jump, Fire, Reload, and Death states.
-  Both the player and the bots drive the **same** parameter set (`Speed, MoveX, MoveY, Grounded, Aiming,
-  Firing, Reloading, Jump, Dead`), so one controller serves all characters. Mixamo clips that imported as
-  *Generic* are converted to *Humanoid* (avatar copied from the Eve rig) so they retarget; locomotion
-  clips are forced to loop. The controller is rebuilt in-code in the editor (preserving its asset GUID so
-  the prefab reference stays valid) rather than hand-authored.
-- [x] **Visible own body in first person** — the player now carries the rigged `SoldierBody` (so you see
-  your legs/torso/arms and it casts a shadow); the head bone is scaled to ~zero and the camera near-clip
-  tightened to 0.02 so the head never occludes the first-person view. The placeholder `WeaponViewmodel`
-  now also builds first-person **arms/hands** on the gun (rear grip hand + forward support hand), and
-  still animates hip↔ADS + fire kick. A fully skinned authored arms mesh remains a later polish item.
-- [ ] Surface-typed footsteps/impacts (different sounds per material) — needs a surface tagging system.
+  shared Mixamo-humanoid `Soldier.controller` with a **two-layer structure**: a *Base* layer with a 2D
+  Cartesian locomotion blend tree (idle / walk / run / walk-back / run-back / strafe L-R driven by
+  `MoveX`/`MoveY`) plus full-body Jump and Death; and a masked *UpperBody* override layer
+  (`UpperBody.mask` — spine/arms/head, legs excluded) that plays Fire/Reload so the legs keep running
+  while the upper body shoots or reloads. Both the player and the bots drive the **same** parameter set
+  (`Speed, MoveX, MoveY, Grounded, Aiming, Firing, Reloading, Jump, Dead`), so one controller serves all
+  characters. Mixamo clips that imported as *Generic* are converted to *Humanoid* (avatar copied from the
+  Eve rig) so they retarget; locomotion clips are forced to loop. The aiming-idle clip is the locomotion
+  centre and the upper-body idle, so the body holds the rifle aimed (the FP ADS pose is driven by
+  `Aiming` on `WeaponViewmodel`). Controller + mask are built in-code in the editor (preserving the
+  controller's asset GUID so the prefab reference stays valid) rather than hand-authored.
+- [x] **First-person presence** — the player carries the rigged `SoldierBody` rendered **shadows-only**
+  (`ShadowCastingMode.ShadowsOnly`): it never draws into the player's own camera (no body clipping the
+  view), but casts a full animated shadow, and is the visible mesh other cameras/players will see later.
+  The `WeaponViewmodel` provides the actual first-person view — placeholder **arms/hands** on the gun
+  (rear grip + forward support hand) that animate hip↔ADS + fire kick. A fully skinned authored arms mesh
+  remains a later polish item (the single-submesh Soldier mesh can't be carved into FP arms without art).
+- [x] **Surface-typed footsteps** — `SurfaceType` enum + `SurfaceTag` component (Audio, foundation-level);
+  `ArenaBuilder` tags metal cover/dais as Metal and crates as Wood (concrete is the default). `PlayerAudio`
+  probes the ground each step and plays a per-surface `ProceduralSfx.Footstep(surface)` variant (bright
+  ringing metal, hollow wood, dull concrete, soft dirt). Impacts can adopt the same tag later.
 
 ### ✅ Main menu (Phase 5 content, landed alongside Phase 3)
 - [x] **`MainMenuController`** (UI) builds a runtime menu (title banner + credits, three swappable panels):

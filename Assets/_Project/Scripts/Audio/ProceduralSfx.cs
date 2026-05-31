@@ -29,16 +29,37 @@ namespace MyShooter.Audio
             });
         }
 
-        /// <summary>A soft, short footfall: low-passed noise with a quick attack and decay.</summary>
-        public static AudioClip Footstep()
+        /// <summary>A soft, short footfall: low-passed noise with a quick attack and decay (concrete).</summary>
+        public static AudioClip Footstep() => Footstep(SurfaceType.Concrete);
+
+        /// <summary>
+        /// A footfall tuned for a given <see cref="SurfaceType"/>: surfaces differ in brightness (low-pass
+        /// amount), decay, and an optional ringing tone — concrete is a dull thud, metal rings, wood is a
+        /// hollow knock, dirt is a soft damped scuff. Deterministic per surface (stable, testable).
+        /// </summary>
+        public static AudioClip Footstep(SurfaceType surface)
         {
+            // Per-surface voice: lpAmount (0..1 toward brighter), decay rate, ring frequency Hz (0 = none),
+            // ring mix, and overall gain.
+            float lp, decay, ringHz, ringMix, gain;
+            switch (surface)
+            {
+                case SurfaceType.Metal: lp = 0.55f; decay = 26f; ringHz = 1300f; ringMix = 0.35f; gain = 0.6f; break;
+                case SurfaceType.Wood:  lp = 0.30f; decay = 34f; ringHz = 320f;  ringMix = 0.30f; gain = 0.6f; break;
+                case SurfaceType.Dirt:  lp = 0.08f; decay = 50f; ringHz = 0f;    ringMix = 0f;    gain = 0.5f; break;
+                default:                lp = 0.12f; decay = 38f; ringHz = 0f;    ringMix = 0f;    gain = 0.6f; break; // Concrete
+            }
+
+            int seed = 2 + (int)surface;
             float low = 0f;
-            return Build("sfx_footstep", 0.12f, seed: 2, (t, rng) =>
+            return Build("sfx_footstep_" + surface, 0.14f, seed, (t, rng) =>
             {
                 float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
-                low = Mathf.Lerp(low, noise, 0.12f); // one-pole low-pass for a duller thud
-                float env = Mathf.Exp(-t * 38f) * Mathf.Min(1f, t * 120f);
-                return Mathf.Clamp(low * env * 0.6f, -1f, 1f);
+                low = Mathf.Lerp(low, noise, lp); // one-pole low-pass; higher lp = brighter
+                float env = Mathf.Exp(-t * decay) * Mathf.Min(1f, t * 120f);
+                float body = low * env;
+                float ring = ringHz > 0f ? Mathf.Sin(2f * Mathf.PI * ringHz * t) * Mathf.Exp(-t * decay * 0.8f) : 0f;
+                return Mathf.Clamp((body * (1f - ringMix) + ring * ringMix) * gain, -1f, 1f);
             });
         }
 

@@ -121,3 +121,7 @@ Thumbs.db
 # Unity scene/asset auto-recovery backups (editor crash dumps, can be huge)
 /[Aa]ssets/_Recovery/
 /[Aa]ssets/_Recovery.meta
+
+# Claude Code local settings + scheduler state (machine-local, not project content)
+/.claude/
+/.claude.json

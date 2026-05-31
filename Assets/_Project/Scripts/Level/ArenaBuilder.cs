@@ -1,3 +1,4 @@
+using MyShooter.Audio;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -106,7 +107,21 @@ namespace MyShooter.Level
             go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
             go.transform.localScale = scale;
             go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            TagSurface(go, mat);
             return go;
+        }
+
+        /// <summary>
+        /// Adds a <see cref="SurfaceTag"/> matching the build material so footstep audio varies by surface.
+        /// Tagged only for non-default surfaces (metal/wood); concrete is the implicit fallback.
+        /// </summary>
+        private void TagSurface(GameObject go, Material mat)
+        {
+            SurfaceType surface;
+            if (mat == _metal) surface = SurfaceType.Metal;
+            else if (mat == _crate) surface = SurfaceType.Wood;
+            else return; // floor / walls / accents read as the default Concrete
+            go.AddComponent<SurfaceTag>().Configure(surface);
         }
 
         private void Cylinder(string name, Vector3 pos, float radius, float height, Material mat)

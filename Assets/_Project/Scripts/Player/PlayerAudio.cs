@@ -23,6 +23,8 @@ namespace MyShooter.Player
         [Tooltip("Metres of travel between footstep sounds.")]
         [SerializeField] private float _strideLength = 2.2f;
         [SerializeField, Range(0f, 1f)] private float _footstepVolume = 0.5f;
+        [Tooltip("Layers the ground-probe ray tests when picking a footstep surface.")]
+        [SerializeField] private LayerMask _surfaceMask = ~0;
 
         [Header("Mix")]
         [SerializeField, Range(0f, 1f)] private float _fireVolume = 0.7f;
@@ -33,7 +35,8 @@ namespace MyShooter.Player
         private AudioSource _weaponSource;
         private AudioSource _bodySource;
 
-        private AudioClip _gunshot, _reload, _footstep, _impact, _hurt;
+        private AudioClip _gunshot, _reload, _impact, _hurt;
+        private AudioClip[] _footsteps; // one per SurfaceType, indexed by (int)surface
         private float _stepDistance;
 
         private void Awake()
@@ -51,9 +54,24 @@ namespace MyShooter.Player
             // Generate placeholder clips once. Cheap, deterministic, no assets.
             _gunshot = ProceduralSfx.Gunshot();
             _reload = ProceduralSfx.Reload();
-            _footstep = ProceduralSfx.Footstep();
             _impact = ProceduralSfx.Impact();
             _hurt = ProceduralSfx.Hurt();
+
+            // Pre-bake a footstep variant per surface so playback is allocation-free.
+            var surfaces = (SurfaceType[])System.Enum.GetValues(typeof(SurfaceType));
+            _footsteps = new AudioClip[surfaces.Length];
+            foreach (SurfaceType s in surfaces)
+                _footsteps[(int)s] = ProceduralSfx.Footstep(s);
+        }
+
+        /// <summary>Probes straight down for the surface under the player; defaults to concrete.</summary>
+        private AudioClip CurrentFootstep()
+        {
+            SurfaceType surface = SurfaceType.Concrete;
+            Vector3 origin = transform.position + Vector3.up * 0.3f;
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 1.6f, _surfaceMask, QueryTriggerInteraction.Ignore))
+                surface = SurfaceTag.Resolve(hit.collider);
+            return _footsteps[(int)surface];
         }
 
         private AudioSource CreateSource()
@@ -124,7 +142,7 @@ namespace MyShooter.Player
                 if (_stepDistance >= _strideLength)
                 {
                     _stepDistance -= _strideLength;
-                    _bodySource.PlayOneShot(_footstep, _footstepVolume);
+                    _bodySource.PlayOneShot(CurrentFootstep(), _footstepVolume);
                 }
             }
             else
