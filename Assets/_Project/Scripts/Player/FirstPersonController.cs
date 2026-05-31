@@ -48,6 +48,31 @@ namespace MyShooter.Player
         [SerializeField] private float _crouchHeight = 1.1f;
         [SerializeField] private float _crouchLerpSpeed = 10f;
 
+        [Header("Tactical sprint")]
+        [Tooltip("Top speed reached after sprinting continuously for the ramp time (CODM-style tac-sprint).")]
+        [SerializeField] private float _tacSprintSpeed = 9.5f;
+        [Tooltip("Seconds of continuous sprint before speed ramps from sprint to tac-sprint.")]
+        [SerializeField] private float _tacSprintRampTime = 0.7f;
+
+        [Header("Slide")]
+        [Tooltip("Initial slide burst speed (crouch while sprinting to slide).")]
+        [SerializeField] private float _slideSpeed = 11f;
+        [Tooltip("How fast the slide bleeds speed (m/s per second).")]
+        [SerializeField] private float _slideFriction = 13f;
+        [Tooltip("Slide ends once it slows below this.")]
+        [SerializeField] private float _slideMinSpeed = 3.8f;
+        [SerializeField] private float _slideHeight = 0.9f;
+        [SerializeField] private float _slideMaxTime = 1.1f;
+        [SerializeField] private float _slideCooldown = 0.45f;
+
+        [Header("Mantle / vault")]
+        [Tooltip("Highest ledge the player can auto-climb (above the controller step offset).")]
+        [SerializeField] private float _mantleMaxHeight = 1.5f;
+        [Tooltip("How far ahead a wall must be to trigger a mantle.")]
+        [SerializeField] private float _mantleReach = 0.6f;
+        [SerializeField] private float _mantleDuration = 0.35f;
+        [SerializeField] private LayerMask _mantleMask = ~0;
+
         private CharacterController _controller;
         private float _yaw;
         private float _pitch;
@@ -55,6 +80,19 @@ namespace MyShooter.Player
         private bool _jumpQueued;
         private float _cameraStandHeight;
         private bool _wasGrounded = true;
+
+        // Tactical sprint / slide / mantle state.
+        private float _sprintHeldTime;
+        private bool _crouchPrev;
+        private bool _isSliding;
+        private float _slideTimer;
+        private float _slideCooldownTimer;
+        private Vector3 _slideDir;
+        private float _slideCurrentSpeed;
+        private bool _isMantling;
+        private float _mantleTimer;
+        private Vector3 _mantleStart;
+        private Vector3 _mantleEnd;
 
         // Base (pre-feel) camera pose, recomputed each frame; CameraFeel offsets are layered on top so
         // this controller stays the single writer of the camera transform. _cameraRestLocalPosition is
@@ -78,6 +116,18 @@ namespace MyShooter.Player
 
         /// <summary>True while sprinting (sprint held, moving forward, not crouching).</summary>
         public bool IsSprinting { get; private set; }
+
+        /// <summary>True during a slide (crouch initiated while sprinting).</summary>
+        public bool IsSliding => _isSliding;
+
+        /// <summary>True while auto-climbing a ledge (movement is scripted; collisions are off).</summary>
+        public bool IsMantling => _isMantling;
+
+        /// <summary>Raised when a slide begins (for audio / animator / camera lean).</summary>
+        public event Action SlideStarted;
+
+        /// <summary>Raised when a mantle/vault completes.</summary>
+        public event Action Mantled;
 
         /// <summary>Horizontal (XZ) ground speed in m/s, derived from the controller's velocity.</summary>
         public float PlanarSpeed { get; private set; }
@@ -200,9 +250,9 @@ namespace MyShooter.Player
 
         private void HandleCrouch()
         {
-            bool crouching = _input.CrouchHeld;
-            IsCrouching = crouching;
-            float targetHeight = crouching ? _crouchHeight : _standHeight;
+            // Crouching is the held state; sliding forces an even lower profile (handled in movement).
+            IsCrouching = _input.CrouchHeld && !_isSliding;
+            float targetHeight = _isSliding ? _slideHeight : (_input.CrouchHeld ? _crouchHeight : _standHeight);
 
             _controller.height = Mathf.Lerp(_controller.height, targetHeight, _crouchLerpSpeed * Time.deltaTime);
             _controller.center = new Vector3(0f, _controller.height * 0.5f, 0f);
@@ -237,6 +287,13 @@ namespace MyShooter.Player
 
         private void HandleMovement()
         {
+            // A mantle scripts position directly (collisions off), so it owns movement while active.
+            if (_isMantling)
+            {
+                TickMantle();
+                return;
+            }
+
             bool grounded = _controller.isGrounded;
             IsGrounded = grounded;
 
@@ -247,22 +304,52 @@ namespace MyShooter.Player
             if (grounded && _velocity.y < 0f)
                 _velocity.y = -2f; // keep the controller snapped to the ground
 
+            if (_slideCooldownTimer > 0f)
+                _slideCooldownTimer -= Time.deltaTime;
+
             Vector2 move = _input.MoveInput;
-            bool crouching = _input.CrouchHeld;
-            bool sprinting = _input.SprintHeld && move.y > 0.1f && !crouching;
+            bool crouchHeld = _input.CrouchHeld;
+            bool crouchPressed = crouchHeld && !_crouchPrev;
+            _crouchPrev = crouchHeld;
+
+            bool sprinting = _input.SprintHeld && move.y > 0.1f && !crouchHeld && !_isSliding;
             IsSprinting = sprinting && grounded;
+            _sprintHeldTime = IsSprinting ? _sprintHeldTime + Time.deltaTime : 0f;
 
-            float speed = crouching ? _crouchSpeed : (sprinting ? _sprintSpeed : _walkSpeed);
-            Vector3 horizontal = (transform.right * move.x + transform.forward * move.y);
-            if (horizontal.sqrMagnitude > 1f)
-                horizontal.Normalize();
+            // Start a slide: crouch tapped while sprinting fast and grounded.
+            if (crouchPressed && grounded && !_isSliding && _slideCooldownTimer <= 0f
+                && move.y > 0.1f && PlanarSpeed > _sprintSpeed * 0.6f)
+                StartSlide();
 
-            if (_jumpQueued && grounded && !crouching)
+            Vector3 horizontal;
+            float speed;
+            if (_isSliding)
             {
+                TickSlide(move, grounded);
+                horizontal = _slideDir;
+                speed = _slideCurrentSpeed;
+            }
+            else
+            {
+                speed = crouchHeld ? _crouchSpeed : (sprinting ? CurrentSprintSpeed() : _walkSpeed);
+                horizontal = transform.right * move.x + transform.forward * move.y;
+                if (horizontal.sqrMagnitude > 1f)
+                    horizontal.Normalize();
+            }
+
+            // Jump cancels a slide and leaves the ground.
+            if (_jumpQueued && grounded && !crouchHeld)
+            {
+                if (_isSliding)
+                    EndSlide();
                 _velocity.y = Mathf.Sqrt(_jumpHeight * -2f * _gravity);
                 Jumped?.Invoke();
             }
             _jumpQueued = false;
+
+            // Auto-mantle when pushing forward into a climbable ledge.
+            if (!_isSliding && move.y > 0.1f && TryStartMantle())
+                return;
 
             _velocity.y += _gravity * Time.deltaTime;
 
@@ -277,6 +364,103 @@ namespace MyShooter.Player
             LocalPlanarVelocity = localV;
 
             _wasGrounded = grounded;
+        }
+
+        /// <summary>Sprint speed ramped from base sprint up to tac-sprint the longer sprint is held.</summary>
+        private float CurrentSprintSpeed()
+        {
+            float t = _tacSprintRampTime > 0f ? Mathf.Clamp01(_sprintHeldTime / _tacSprintRampTime) : 1f;
+            return Mathf.Lerp(_sprintSpeed, _tacSprintSpeed, t);
+        }
+
+        private void StartSlide()
+        {
+            _isSliding = true;
+            _slideTimer = 0f;
+            _slideDir = transform.forward;
+            _slideDir.y = 0f;
+            _slideDir.Normalize();
+            _slideCurrentSpeed = Mathf.Max(_slideSpeed, PlanarSpeed * 1.15f);
+            SlideStarted?.Invoke();
+        }
+
+        private void TickSlide(Vector2 move, bool grounded)
+        {
+            _slideTimer += Time.deltaTime;
+            _slideCurrentSpeed -= _slideFriction * Time.deltaTime;
+            // Limited steering during the slide so it still feels committed.
+            _slideDir = (_slideDir + transform.right * move.x * 0.6f * Time.deltaTime).normalized;
+            if (_slideTimer >= _slideMaxTime || _slideCurrentSpeed <= _slideMinSpeed || !grounded)
+                EndSlide();
+        }
+
+        private void EndSlide()
+        {
+            _isSliding = false;
+            _slideCooldownTimer = _slideCooldown;
+            _sprintHeldTime = 0f;
+        }
+
+        /// <summary>
+        /// Detects a climbable ledge directly ahead and, if the top is clear, begins a scripted mantle.
+        /// Casts a chest-height ray for a wall, a downward ray just past it for the ledge top, and a capsule
+        /// check for headroom. Returns true if a mantle was started (caller should stop normal movement).
+        /// </summary>
+        private bool TryStartMantle()
+        {
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            fwd.Normalize();
+
+            Vector3 chest = transform.position + Vector3.up * (_controller.height * 0.55f);
+            if (!Physics.Raycast(chest, fwd, _mantleReach + _controller.radius, _mantleMask, QueryTriggerInteraction.Ignore))
+                return false;
+
+            Vector3 probeTop = transform.position + Vector3.up * (_mantleMaxHeight + 0.3f) + fwd * (_controller.radius + 0.4f);
+            if (!Physics.Raycast(probeTop, Vector3.down, out RaycastHit topHit, _mantleMaxHeight + 0.4f, _mantleMask, QueryTriggerInteraction.Ignore))
+                return false;
+
+            float ledgeHeight = topHit.point.y - transform.position.y;
+            if (ledgeHeight <= _controller.stepOffset + 0.05f || ledgeHeight > _mantleMaxHeight)
+                return false;
+
+            Vector3 standPos = topHit.point + fwd * (_controller.radius + 0.1f);
+            if (Physics.CheckCapsule(standPos + Vector3.up * (_controller.radius + 0.05f),
+                    standPos + Vector3.up * (_standHeight - _controller.radius),
+                    _controller.radius * 0.9f, _mantleMask, QueryTriggerInteraction.Ignore))
+                return false;
+
+            _isMantling = true;
+            _mantleTimer = 0f;
+            _mantleStart = transform.position;
+            _mantleEnd = standPos;
+            _velocity = Vector3.zero;
+            if (_isSliding)
+                EndSlide();
+            _controller.enabled = false; // scripted climb ignores the wall we're going over
+            return true;
+        }
+
+        private void TickMantle()
+        {
+            _mantleTimer += Time.deltaTime;
+            float k = _mantleDuration > 0f ? Mathf.Clamp01(_mantleTimer / _mantleDuration) : 1f;
+
+            Vector3 pos = Vector3.Lerp(_mantleStart, _mantleEnd, k);
+            pos.y = Mathf.Lerp(_mantleStart.y, _mantleEnd.y, Mathf.Sqrt(k)); // rise first, then over
+            transform.position = pos;
+
+            PlanarSpeed = 0f;
+            LocalPlanarVelocity = Vector3.zero;
+            IsGrounded = true;
+
+            if (k >= 1f)
+            {
+                _controller.enabled = true;
+                _isMantling = false;
+                _wasGrounded = true;
+                Mantled?.Invoke();
+            }
         }
     }
 }
