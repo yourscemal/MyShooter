@@ -109,6 +109,8 @@ InitTestScene*.unity*
 # --- Imported Unity Asset Store packs (re-downloadable; too big for git) ---
 /[Aa]ssets/LeartesStudios/
 /[Aa]ssets/LeartesStudios.meta
+/[Aa]ssets/Infima?Games/
+/[Aa]ssets/Infima?Games.meta
 
 # --- Project-specific ---
 

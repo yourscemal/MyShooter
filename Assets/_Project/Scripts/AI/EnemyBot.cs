@@ -66,6 +66,7 @@ namespace MyShooter.AI
         private MaterialPropertyBlock _mpb;
         private LineRenderer _tracer;
         private Coroutine _tracerRoutine;
+        private TextMesh _nameLabel;
 
         private Animator _anim;
         private static GameObject _soldierPrefab;
@@ -97,6 +98,19 @@ namespace MyShooter.AI
             _mpb = new MaterialPropertyBlock();
             BuildVisuals();
             BuildTracer();
+            BuildNameLabel();
+        }
+
+        /// <summary>Keeps the floating name tag facing the camera (cheap per-frame billboard).</summary>
+        private void LateUpdate()
+        {
+            if (_nameLabel == null)
+                return;
+            Camera cam = Camera.main;
+            if (cam == null)
+                return;
+            _nameLabel.transform.rotation =
+                Quaternion.LookRotation(_nameLabel.transform.position - cam.transform.position);
         }
 
         private void OnEnable()
@@ -340,8 +354,36 @@ namespace MyShooter.AI
 
         // ---- visuals ---------------------------------------------------------------------
 
-        private void ApplyTeamColor() =>
-            SetColor(_combatant != null && _combatant.Team == Team.A ? _teamAColor : _teamBColor);
+        private void ApplyTeamColor()
+        {
+            bool teamA = _combatant != null && _combatant.Team == Team.A;
+            Color teamColor = teamA ? _teamAColor : _teamBColor;
+            SetColor(teamColor);
+            if (_nameLabel != null)
+            {
+                _nameLabel.color = teamColor;
+                _nameLabel.text = _combatant != null && !string.IsNullOrEmpty(_combatant.DisplayName)
+                    ? _combatant.DisplayName
+                    : (teamA ? "Ally" : "Enemy");
+            }
+        }
+
+        /// <summary>Floating name tag above the head, tinted by team (blue ally / red enemy).</summary>
+        private void BuildNameLabel()
+        {
+            var go = new GameObject("NameLabel");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 2.3f, 0f);
+            _nameLabel = go.AddComponent<TextMesh>();
+            _nameLabel.anchor = TextAnchor.LowerCenter;
+            _nameLabel.alignment = TextAlignment.Center;
+            _nameLabel.fontSize = 64;
+            _nameLabel.characterSize = 0.08f;
+            _nameLabel.fontStyle = FontStyle.Bold;
+            var mr = go.GetComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            ApplyTeamColor();
+        }
 
         private void BuildVisuals()
         {
@@ -417,6 +459,8 @@ namespace MyShooter.AI
 
         private void SetVisible(bool visible)
         {
+            if (_nameLabel != null)
+                _nameLabel.gameObject.SetActive(visible);
             if (_renderers == null)
                 return;
             foreach (Renderer r in _renderers)
