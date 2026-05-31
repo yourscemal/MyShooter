@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   DisplayName: Assault Rifle
   FireMode: 1
-  Damage: 18
-  FireRate: 600
+  Damage: 24
+  FireRate: 680
   Range: 250
-  SpreadDegrees: 1.5
-  AdsSpreadMultiplier: 0.25
+  SpreadDegrees: 1.2
+  AdsSpreadMultiplier: 0.18
   HitMask:
     serializedVersion: 2
     m_Bits: 4294967295
@@ -27,9 +27,9 @@ MonoBehaviour:
   ReloadTime: 2
   AdsFieldOfView: 50
   AdsTransitionSpeed: 14
-  RecoilVertical: 1.1
-  RecoilHorizontal: 0.35
-  RecoilRecoverySpeed: 10
+  RecoilVertical: 0.9
+  RecoilHorizontal: 0.28
+  RecoilRecoverySpeed: 11
   Model: {fileID: 100006, guid: bfda376b0f658a748870ea8f7c2c7c03, type: 3}
   GripPositionOffset: {x: 0, y: 0, z: 0}
   GripEulerOffset: {x: 0, y: 0, z: 0}

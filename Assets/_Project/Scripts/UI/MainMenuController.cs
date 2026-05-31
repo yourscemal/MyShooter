@@ -1,22 +1,24 @@
 using System;
-using System.Collections.Generic;
+using System.Collections;
 using MyShooter.Core;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace MyShooter.UI
 {
     /// <summary>
-    /// Runtime-built main menu: a title banner plus three swappable panels — Main (Play / Settings /
-    /// Quit), Play-select (map + mode → Start), and Settings (sensitivity / volume / invert-Y). Built in
-    /// code rather than authored as a prefab to match the project's other UIs (<see cref="MobileControlsHUD"/>,
-    /// <see cref="MatchHUD"/>) — no external asset dependencies, restyled in one place.
+    /// Runtime-built main menu styled like a modern shooter front-end: a dark gradient backdrop with a
+    /// vignette, a big accented title + tagline, and three swappable panels — Main (Play / Settings / Quit),
+    /// Play-select (map + mode → Start), and Settings (sensitivity / volume / invert-Y). Built in code
+    /// rather than authored as a prefab to match the project's other UIs (<see cref="MobileControlsHUD"/>,
+    /// <see cref="MatchHUD"/>), sharing its palette with <see cref="MenuStyle"/> and the
+    /// <see cref="LoadingScreen"/>.
     ///
-    /// <para>Selections and settings persist via <see cref="GameSettings"/>; Start loads the chosen scene.
-    /// The chosen scenes must be present in Build Settings.</para>
+    /// <para>Selections and settings persist via <see cref="GameSettings"/>; Start hands off to
+    /// <see cref="LoadingScreen"/> which async-loads the chosen scene. The chosen scenes must be present in
+    /// Build Settings.</para>
     /// </summary>
     public class MainMenuController : MonoBehaviour
     {
@@ -38,13 +40,9 @@ namespace MyShooter.UI
         [Header("Game modes (cosmetic until more modes exist)")]
         [SerializeField] private string[] _modes = { "Team Deathmatch" };
 
-        private static readonly Color Background = new(0.06f, 0.07f, 0.09f, 1f);
-        private static readonly Color Accent = new(0.95f, 0.55f, 0.15f, 1f);
-        private static readonly Color Panel = new(0.12f, 0.13f, 0.16f, 0.92f);
-        private static readonly Color ButtonIdle = new(0.18f, 0.2f, 0.24f, 1f);
-        private static readonly Color TextColor = new(0.92f, 0.93f, 0.95f, 1f);
-
         private Font _font;
+        private CanvasGroup _group;
+        private RectTransform _content;
         private GameObject _mainPanel;
         private GameObject _playPanel;
         private GameObject _settingsPanel;
@@ -62,7 +60,6 @@ namespace MyShooter.UI
             if (_font == null)
                 _font = Font.CreateDynamicFontFromOSFont("Arial", 28);
 
-            // Restore last map selection if it still exists.
             string lastScene = GameSettings.SelectedScene;
             for (int i = 0; i < _maps.Length; i++)
                 if (_maps[i].SceneName == lastScene) _mapIndex = i;
@@ -70,6 +67,7 @@ namespace MyShooter.UI
             EnsureEventSystem();
             BuildUI();
             ShowPanel(_mainPanel);
+            StartCoroutine(Intro());
         }
 
         private static void EnsureEventSystem()
@@ -78,6 +76,23 @@ namespace MyShooter.UI
                 return;
             var go = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
             go.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+        }
+
+        private IEnumerator Intro()
+        {
+            float t = 0f;
+            const float dur = 0.45f;
+            Vector2 from = new(0f, -34f);
+            while (t < dur)
+            {
+                t += Time.unscaledDeltaTime;
+                float k = Mathf.SmoothStep(0f, 1f, t / dur);
+                _group.alpha = k;
+                _content.anchoredPosition = Vector2.Lerp(from, Vector2.zero, k);
+                yield return null;
+            }
+            _group.alpha = 1f;
+            _content.anchoredPosition = Vector2.zero;
         }
 
         private void BuildUI()
@@ -92,64 +107,80 @@ namespace MyShooter.UI
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
+            _group = canvasGo.AddComponent<CanvasGroup>();
             RectTransform root = canvas.GetComponent<RectTransform>();
 
-            // Full-screen background + title banner.
-            Image bg = AddImage(NewUi("Background", root), Background);
+            // Gradient backdrop + vignette frame (non-interactive).
+            Image bg = AddImage(NewUi("Background", root), MenuStyle.BgTop);
             Stretch(bg.rectTransform);
+            bg.sprite = MenuStyle.VerticalGradient(MenuStyle.BgTop, MenuStyle.BgBottom);
+            bg.color = Color.white;
 
-            Text title = AddText(NewUi("Title", root), "MYSHOOTER", 96, FontStyle.Bold, Accent);
-            Anchor(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(1200f, 140f));
+            Image vig = AddImage(NewUi("Vignette", root), Color.white);
+            Stretch(vig.rectTransform);
+            vig.sprite = MenuStyle.Vignette();
+
+            // Content container (animated in by Intro()).
+            _content = NewUi("Content", root).GetComponent<RectTransform>();
+            Stretch(_content);
+
+            // Accent stripe + title + tagline.
+            Image stripe = AddImage(NewUi("Stripe", _content), MenuStyle.Accent);
+            Anchor(stripe.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -120f), new Vector2(360f, 6f));
+
+            Text title = AddText(NewUi("Title", _content), "MYSHOOTER", 140, FontStyle.Bold, MenuStyle.Text);
+            Anchor(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(1500f, 170f));
             title.alignment = TextAnchor.MiddleCenter;
 
-            _mainPanel = BuildMainPanel(root);
-            _playPanel = BuildPlayPanel(root);
-            _settingsPanel = BuildSettingsPanel(root);
+            Text tag = AddText(NewUi("Tagline", _content), "FAST  •  CROSS-PLATFORM  •  MULTIPLAYER FPS",
+                28, FontStyle.Normal, MenuStyle.Muted);
+            Anchor(tag.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -300f), new Vector2(1200f, 36f));
+            tag.alignment = TextAnchor.MiddleCenter;
+
+            _mainPanel = BuildMainPanel(_content);
+            _playPanel = BuildPlayPanel(_content);
+            _settingsPanel = BuildSettingsPanel(_content);
+
+            Text footer = AddText(NewUi("Footer", _content), "v0.3  •  Built in Unity 6  •  © 2026", 22,
+                FontStyle.Normal, MenuStyle.Muted);
+            Anchor(footer.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(900f, 30f));
+            footer.alignment = TextAnchor.MiddleCenter;
         }
 
         // ---- panels ----------------------------------------------------------------------
 
         private GameObject BuildMainPanel(RectTransform root)
         {
-            GameObject panel = BuildPanelContainer(root, "MainPanel", 520f, 560f);
+            GameObject panel = BuildPanelContainer(root, "MainPanel", 540f, 520f);
             var col = panel.GetComponent<RectTransform>();
 
-            CreateButton(col, "PLAY", new Vector2(0f, 150f), () => ShowPanel(_playPanel));
-            CreateButton(col, "SETTINGS", new Vector2(0f, 40f), () => ShowPanel(_settingsPanel));
-            CreateButton(col, "QUIT", new Vector2(0f, -70f), Quit);
-
-            Text credits = AddText(NewUi("Credits", col), "A cross-platform FPS demo • Built in Unity 6", 24,
-                FontStyle.Normal, new Color(0.6f, 0.62f, 0.66f));
-            Anchor(credits.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 36f), new Vector2(480f, 40f));
-            credits.alignment = TextAnchor.MiddleCenter;
+            CreateButton(col, "PLAY", new Vector2(0f, 140f), () => ShowPanel(_playPanel), true);
+            CreateButton(col, "SETTINGS", new Vector2(0f, 30f), () => ShowPanel(_settingsPanel));
+            CreateButton(col, "QUIT", new Vector2(0f, -80f), Quit);
             return panel;
         }
 
         private GameObject BuildPlayPanel(RectTransform root)
         {
-            GameObject panel = BuildPanelContainer(root, "PlayPanel", 640f, 560f);
+            GameObject panel = BuildPanelContainer(root, "PlayPanel", 660f, 560f);
             var col = panel.GetComponent<RectTransform>();
 
             AddHeader(col, "SELECT MATCH");
-
-            _mapValueText = CreateSelector(col, "Map", new Vector2(0f, 150f),
-                () => CycleMap(-1), () => CycleMap(1));
-            _modeValueText = CreateSelector(col, "Mode", new Vector2(0f, 50f),
-                () => CycleMode(-1), () => CycleMode(1));
+            _mapValueText = CreateSelector(col, "MAP", new Vector2(0f, 150f), () => CycleMap(-1), () => CycleMap(1));
+            _modeValueText = CreateSelector(col, "MODE", new Vector2(0f, 50f), () => CycleMode(-1), () => CycleMode(1));
             RefreshSelectors();
 
-            CreateButton(col, "START", new Vector2(0f, -90f), StartMatch, Accent);
+            CreateButton(col, "START", new Vector2(0f, -90f), StartMatch, true);
             CreateButton(col, "BACK", new Vector2(0f, -200f), () => ShowPanel(_mainPanel));
             return panel;
         }
 
         private GameObject BuildSettingsPanel(RectTransform root)
         {
-            GameObject panel = BuildPanelContainer(root, "SettingsPanel", 700f, 600f);
+            GameObject panel = BuildPanelContainer(root, "SettingsPanel", 720f, 600f);
             var col = panel.GetComponent<RectTransform>();
 
             AddHeader(col, "SETTINGS");
-
             CreateSlider(col, "Look Sensitivity", new Vector2(0f, 150f), 0.25f, 3f,
                 GameSettings.LookSensitivity, v => GameSettings.LookSensitivity = v);
             CreateSlider(col, "Master Volume", new Vector2(0f, 50f), 0f, 1f,
@@ -168,11 +199,15 @@ namespace MyShooter.UI
         private GameObject BuildPanelContainer(RectTransform root, string name, float width, float height)
         {
             GameObject panel = NewUi(name, root);
-            Image img = AddImage(panel, Panel);
+            Image img = AddImage(panel, MenuStyle.Panel);
             RectTransform rt = img.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(width, height);
-            rt.anchoredPosition = new Vector2(0f, -40f);
+            rt.anchoredPosition = new Vector2(0f, -70f);
+
+            // Accent top edge for a paneled, HUD-like feel.
+            Image edge = AddImage(NewUi("Edge", rt), MenuStyle.Accent);
+            Anchor(edge.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(width, 4f));
             return panel;
         }
 
@@ -210,10 +245,11 @@ namespace MyShooter.UI
         private void StartMatch()
         {
             if (_maps.Length == 0) return;
-            GameSettings.SelectedScene = _maps[_mapIndex].SceneName;
+            MapOption chosen = _maps[_mapIndex];
+            GameSettings.SelectedScene = chosen.SceneName;
             GameSettings.SelectedMode = _modes.Length > 0 ? _modes[_modeIndex] : "Team Deathmatch";
             GameSettings.Apply();
-            SceneManager.LoadScene(_maps[_mapIndex].SceneName);
+            LoadingScreen.Show(chosen.SceneName, chosen.DisplayName);
         }
 
         private static void Quit()
@@ -229,31 +265,39 @@ namespace MyShooter.UI
 
         private void AddHeader(RectTransform parent, string label)
         {
-            Text header = AddText(NewUi("Header", parent), label, 40, FontStyle.Bold, Accent);
-            Anchor(header.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -50f), new Vector2(560f, 60f));
+            Text header = AddText(NewUi("Header", parent), label, 42, FontStyle.Bold, MenuStyle.Accent);
+            Anchor(header.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -54f), new Vector2(600f, 60f));
             header.alignment = TextAnchor.MiddleCenter;
         }
 
-        private void CreateButton(RectTransform parent, string label, Vector2 pos, Action onClick, Color? tint = null)
+        private void CreateButton(RectTransform parent, string label, Vector2 pos, Action onClick, bool primary = false)
         {
             GameObject go = NewUi(label + "Button", parent);
-            Image img = AddImage(go, tint ?? ButtonIdle);
+            Image img = AddImage(go, primary ? MenuStyle.Accent : MenuStyle.ButtonIdle);
             RectTransform rt = img.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(360f, 84f);
+            rt.sizeDelta = new Vector2(440f, 92f);
             rt.anchoredPosition = pos;
+
+            // Left accent bar on non-primary buttons.
+            if (!primary)
+            {
+                Image bar = AddImage(NewUi("Bar", rt), MenuStyle.Accent);
+                Anchor(bar.rectTransform, new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(6f, 60f));
+            }
 
             var button = go.AddComponent<Button>();
             button.targetGraphic = img;
             var colors = button.colors;
             colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
-            colors.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
+            colors.highlightedColor = new Color(1.18f, 1.18f, 1.18f, 1f);
+            colors.pressedColor = new Color(0.82f, 0.82f, 0.82f, 1f);
+            colors.fadeDuration = 0.08f;
             button.colors = colors;
             button.onClick.AddListener(() => onClick());
 
-            Text text = AddText(NewUi("Label", rt), label, 34, FontStyle.Bold,
-                (tint.HasValue ? Color.black : TextColor));
+            Text text = AddText(NewUi("Label", rt), label, 36, FontStyle.Bold,
+                primary ? Color.black : MenuStyle.Text);
             Stretch(text.rectTransform);
             text.alignment = TextAnchor.MiddleCenter;
         }
@@ -263,19 +307,18 @@ namespace MyShooter.UI
             GameObject row = NewUi(label + "Selector", parent);
             RectTransform rt = row.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(540f, 84f);
+            rt.sizeDelta = new Vector2(560f, 88f);
             rt.anchoredPosition = pos;
 
-            Text caption = AddText(NewUi("Caption", rt), label, 26, FontStyle.Normal,
-                new Color(0.7f, 0.72f, 0.76f));
-            Anchor(caption.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(540f, 28f));
+            Text caption = AddText(NewUi("Caption", rt), label, 24, FontStyle.Normal, MenuStyle.Muted);
+            Anchor(caption.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(560f, 28f));
             caption.alignment = TextAnchor.MiddleCenter;
 
-            CreateArrow(rt, "<", new Vector2(-230f, -12f), onLeft);
-            CreateArrow(rt, ">", new Vector2(230f, -12f), onRight);
+            CreateArrow(rt, "<", new Vector2(-240f, -12f), onLeft);
+            CreateArrow(rt, ">", new Vector2(240f, -12f), onRight);
 
-            Text value = AddText(NewUi("Value", rt), "", 34, FontStyle.Bold, TextColor);
-            Anchor(value.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -12f), new Vector2(360f, 56f));
+            Text value = AddText(NewUi("Value", rt), "", 36, FontStyle.Bold, MenuStyle.Text);
+            Anchor(value.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -12f), new Vector2(380f, 56f));
             value.alignment = TextAnchor.MiddleCenter;
             return value;
         }
@@ -283,15 +326,15 @@ namespace MyShooter.UI
         private void CreateArrow(RectTransform parent, string glyph, Vector2 pos, Action onClick)
         {
             GameObject go = NewUi("Arrow" + glyph, parent);
-            Image img = AddImage(go, ButtonIdle);
+            Image img = AddImage(go, MenuStyle.ButtonIdle);
             RectTransform rt = img.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(64f, 64f);
+            rt.sizeDelta = new Vector2(66f, 66f);
             rt.anchoredPosition = pos;
             var button = go.AddComponent<Button>();
             button.targetGraphic = img;
             button.onClick.AddListener(() => onClick());
-            Text t = AddText(NewUi("Glyph", rt), glyph, 36, FontStyle.Bold, TextColor);
+            Text t = AddText(NewUi("Glyph", rt), glyph, 38, FontStyle.Bold, MenuStyle.Accent);
             Stretch(t.rectTransform);
             t.alignment = TextAnchor.MiddleCenter;
         }
@@ -302,25 +345,24 @@ namespace MyShooter.UI
             GameObject row = NewUi(label + "Slider", parent);
             RectTransform rowRt = row.GetComponent<RectTransform>();
             rowRt.anchorMin = rowRt.anchorMax = rowRt.pivot = new Vector2(0.5f, 0.5f);
-            rowRt.sizeDelta = new Vector2(600f, 84f);
+            rowRt.sizeDelta = new Vector2(620f, 84f);
             rowRt.anchoredPosition = pos;
 
-            Text caption = AddText(NewUi("Caption", rowRt), label, 26, FontStyle.Normal,
-                new Color(0.7f, 0.72f, 0.76f));
-            Anchor(caption.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(600f, 28f));
+            Text caption = AddText(NewUi("Caption", rowRt), label, 26, FontStyle.Normal, MenuStyle.Muted);
+            Anchor(caption.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(620f, 28f));
             caption.alignment = TextAnchor.MiddleCenter;
 
             GameObject sliderGo = NewUi("Control", rowRt);
             RectTransform sRt = sliderGo.GetComponent<RectTransform>();
             sRt.anchorMin = sRt.anchorMax = sRt.pivot = new Vector2(0.5f, 0.5f);
-            sRt.sizeDelta = new Vector2(440f, 30f);
+            sRt.sizeDelta = new Vector2(460f, 30f);
             sRt.anchoredPosition = new Vector2(-40f, -14f);
 
-            Image bg = AddImage(sliderGo, new Color(0.25f, 0.27f, 0.3f, 1f));
+            Image bg = AddImage(sliderGo, new Color(0.22f, 0.24f, 0.28f, 1f));
             bg.rectTransform.sizeDelta = sRt.sizeDelta;
 
             GameObject fillArea = NewUi("Fill", sRt);
-            Image fill = AddImage(fillArea, Accent);
+            Image fill = AddImage(fillArea, MenuStyle.Accent);
             Stretch(fill.rectTransform);
 
             GameObject handle = NewUi("Handle", sRt);
@@ -335,7 +377,7 @@ namespace MyShooter.UI
             slider.maxValue = max;
             slider.value = value;
 
-            Text readout = AddText(NewUi("Readout", rowRt), value.ToString("0.00"), 26, FontStyle.Bold, TextColor);
+            Text readout = AddText(NewUi("Readout", rowRt), value.ToString("0.00"), 26, FontStyle.Bold, MenuStyle.Text);
             Anchor(readout.rectTransform, new Vector2(1f, 0.5f), new Vector2(-30f, -14f), new Vector2(90f, 40f));
             readout.alignment = TextAnchor.MiddleRight;
 
@@ -351,22 +393,22 @@ namespace MyShooter.UI
             GameObject row = NewUi(label + "Toggle", parent);
             RectTransform rowRt = row.GetComponent<RectTransform>();
             rowRt.anchorMin = rowRt.anchorMax = rowRt.pivot = new Vector2(0.5f, 0.5f);
-            rowRt.sizeDelta = new Vector2(600f, 70f);
+            rowRt.sizeDelta = new Vector2(620f, 70f);
             rowRt.anchoredPosition = pos;
 
-            Text caption = AddText(NewUi("Caption", rowRt), label, 30, FontStyle.Normal, TextColor);
-            Anchor(caption.rectTransform, new Vector2(0f, 0.5f), new Vector2(160f, 0f), new Vector2(300f, 50f));
+            Text caption = AddText(NewUi("Caption", rowRt), label, 30, FontStyle.Normal, MenuStyle.Text);
+            Anchor(caption.rectTransform, new Vector2(0f, 0.5f), new Vector2(170f, 0f), new Vector2(320f, 50f));
             caption.alignment = TextAnchor.MiddleLeft;
 
             GameObject box = NewUi("Box", rowRt);
-            Image boxImg = AddImage(box, new Color(0.25f, 0.27f, 0.3f, 1f));
+            Image boxImg = AddImage(box, new Color(0.22f, 0.24f, 0.28f, 1f));
             RectTransform bRt = boxImg.rectTransform;
             bRt.anchorMin = bRt.anchorMax = bRt.pivot = new Vector2(1f, 0.5f);
             bRt.sizeDelta = new Vector2(48f, 48f);
-            bRt.anchoredPosition = new Vector2(-150f, 0f);
+            bRt.anchoredPosition = new Vector2(-160f, 0f);
 
             GameObject check = NewUi("Check", bRt);
-            Image checkImg = AddImage(check, Accent);
+            Image checkImg = AddImage(check, MenuStyle.Accent);
             Stretch(checkImg.rectTransform, 8f);
 
             var toggle = box.AddComponent<Toggle>();
@@ -402,6 +444,8 @@ namespace MyShooter.UI
             t.fontStyle = style;
             t.color = color;
             t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
             return t;
         }
 
