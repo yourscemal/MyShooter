@@ -2,7 +2,8 @@
     "name": "MyShooter.AI",
     "rootNamespace": "MyShooter.AI",
     "references": [
-        "MyShooter.Combat"
+        "MyShooter.Combat",
+        "MyShooter.Audio"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

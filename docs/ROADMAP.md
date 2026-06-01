@@ -173,6 +173,32 @@ migrate later — the call sites don't change when authored assets replace the g
 - [ ] Third-person rig polish for networked other-players (pairs with the Phase 4 networking work).
 - [ ] Surface-typed footsteps/impacts (different sounds per material) — needs a surface tagging system.
 
+### ✅ Combat/UX systems pass (landed alongside Phase 3)
+- [x] **Knife is a real melee** — `WeaponConfig.Class` (Ranged/Melee); melee carries no ammo, fires no
+  tracer, swings at short reach on a cooldown (sphere-cast), plays a swish + procedural stab (no gunshot),
+  and the HUD shows "MELEE" with no ammo count.
+- [x] **Friendly fire is team-aware** — `MatchState.FriendlyFire` gates `Health.TakeDamage`: same-team hits
+  are ignored in team modes (you can't kill teammates), while battle-royale sets it true (free-for-all).
+  You can still hurt yourself. The mode managers set the flag in `Start`.
+- [x] **Pause menu** — `PauseMenu` (UI), Esc / gamepad Start (`InputReader.MenuTogglePerformed`): freezes the
+  round (`Time.timeScale` 0 + `MatchState.Paused`, which gates the controller/weapons), frees the cursor, and
+  offers Resume / Settings / Quit-to-menu. Settings edit the shared `GameSettings`.
+- [x] **Minimap** — `Minimap` (UI): top-right radar, player-centred & rotated to forward, enemy/ally blips
+  (edge-clamped), and the battle-royale storm ring. Code-generated sprites, no assets.
+  Both pause menu + minimap are auto-spawned into any gameplay scene (one with a tagged Player) by a
+  `sceneLoaded` bootstrap in `PauseMenu` — no per-scene wiring (the scenes carry baked runtime junk, so we
+  avoid resaving them).
+- [x] **Graphics + FPS settings** — `GameSettings` adds a graphics preset (Performance/Balanced/Max → global
+  texture/aniso/shadow/LOD knobs, since the project ships one URP tier) and an FPS cap (30/60/120/Unlimited,
+  vSync off). Exposed in both the main menu and the pause Settings; applied at startup.
+- [x] **Audio + AI polish** — bots play spatial gunfire on each shot (`MyShooter.AI` → `MyShooter.Audio`), a
+  low looping wind bed gives map ambience (mode managers), the storm wall is a visible double-sided red
+  cylinder, and bots got smarter *without better aim*: a short reaction delay before the first shot,
+  per-bot personality (preferred range / cadence), and hunting the target's **last-seen** position instead
+  of its live position (no wall-hacking).
+- [x] **Looter input fallback** — `PlayerLooter` resolves its `InputReader` from `PlayerLoadout` when unwired
+  (the per-scene reference was missing, which blocked picking up / switching weapons).
+
 **Environment greybox (early Phase 5 content, landed alongside Phase 3):** `MyShooter.Level` —
 `ArenaBuilder` builds a designed arena (perimeter walls, cover, pillars, a platform with climbable
 steps, emissive accents) from primitives + colour-blocked URP materials, reskinning the ground and

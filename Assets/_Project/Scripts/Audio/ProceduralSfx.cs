@@ -154,6 +154,22 @@ namespace MyShooter.Audio
             });
         }
 
+        /// <summary>
+        /// A long, loopable low wind/air bed for map ambience. Heavily low-passed noise with a slow swell so
+        /// it sits under the action without being noticed. Play on a looping 2D source at low volume.
+        /// </summary>
+        public static AudioClip Wind()
+        {
+            float lp = 0f, lp2 = 0f;
+            return Build("sfx_wind", 4f, seed: 23, (t, rng) =>
+            {
+                lp = Mathf.Lerp(lp, Noise(rng), 0.02f);   // deep low-pass → airy rumble
+                lp2 = Mathf.Lerp(lp2, lp, 0.05f);
+                float swell = 0.55f + 0.45f * Mathf.Sin(TwoPi * 0.07f * t); // slow gust swell
+                return Saturate(lp2 * 3.2f * swell);
+            });
+        }
+
         // ---- building blocks -------------------------------------------------------------
 
         private static float Noise(System.Random rng) => (float)(rng.NextDouble() * 2.0 - 1.0);

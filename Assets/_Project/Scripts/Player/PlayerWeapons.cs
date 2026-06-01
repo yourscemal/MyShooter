@@ -63,6 +63,8 @@ namespace MyShooter.Player
         {
             if (_weapon == null || _camera == null || _input == null)
                 return;
+            if (MyShooter.Combat.MatchState.Paused)
+                return; // don't fire/aim while the pause menu (and cursor) is up
 
             bool aiming = _input.AimHeld;
             HandleAimDownSights(aiming);

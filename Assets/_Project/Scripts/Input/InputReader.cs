@@ -41,6 +41,8 @@ namespace MyShooter.GameInput
         public event Action SwapWeaponPerformed;
         public event Action GrenadePerformed;
         public event Action InteractPerformed;
+        /// <summary>Raised on Escape / gamepad Start — toggles the in-game pause menu.</summary>
+        public event Action MenuTogglePerformed;
 
         // ---- Continuous axes (polled by gameplay each frame) -----------------------------
 
@@ -81,7 +83,7 @@ namespace MyShooter.GameInput
         // ---- Backing input actions -------------------------------------------------------
         private InputActionAsset _asset;
         private InputActionMap _playerMap;
-        private InputAction _move, _look, _jump, _sprint, _crouch, _fire, _aim, _reload, _swapWeapon, _grenade, _interact;
+        private InputAction _move, _look, _jump, _sprint, _crouch, _fire, _aim, _reload, _swapWeapon, _grenade, _interact, _menu;
         private bool _callbacksHooked;
         private bool _lookFromPointer;
 
@@ -186,6 +188,10 @@ namespace MyShooter.GameInput
             _interact = _playerMap.AddAction("Interact", InputActionType.Button);
             _interact.AddBinding("<Keyboard>/e");
             _interact.AddBinding("<Gamepad>/dpad/up");
+
+            _menu = _playerMap.AddAction("Menu", InputActionType.Button);
+            _menu.AddBinding("<Keyboard>/escape");
+            _menu.AddBinding("<Gamepad>/start");
         }
 
         private void HookCallbacks()
@@ -196,6 +202,7 @@ namespace MyShooter.GameInput
             _swapWeapon.performed += OnSwapWeapon;
             _grenade.performed += OnGrenade;
             _interact.performed += OnInteract;
+            _menu.performed += OnMenu;
             _callbacksHooked = true;
         }
 
@@ -207,6 +214,7 @@ namespace MyShooter.GameInput
             _swapWeapon.performed -= OnSwapWeapon;
             _grenade.performed -= OnGrenade;
             _interact.performed -= OnInteract;
+            _menu.performed -= OnMenu;
             _callbacksHooked = false;
         }
 
@@ -215,6 +223,7 @@ namespace MyShooter.GameInput
         private void OnSwapWeapon(InputAction.CallbackContext _) => SwapWeaponPerformed?.Invoke();
         private void OnGrenade(InputAction.CallbackContext _) => GrenadePerformed?.Invoke();
         private void OnInteract(InputAction.CallbackContext _) => InteractPerformed?.Invoke();
+        private void OnMenu(InputAction.CallbackContext _) => MenuTogglePerformed?.Invoke();
         private void OnLook(InputAction.CallbackContext ctx) => _lookFromPointer = ctx.control.device is Pointer;
 
         private static Vector2 ReadVector(InputAction action) =>
@@ -264,5 +273,6 @@ namespace MyShooter.GameInput
         public void TriggerVirtualSwapWeapon() => SwapWeaponPerformed?.Invoke();
         public void TriggerVirtualGrenade() => GrenadePerformed?.Invoke();
         public void TriggerVirtualInteract() => InteractPerformed?.Invoke();
+        public void TriggerVirtualMenu() => MenuTogglePerformed?.Invoke();
     }
 }

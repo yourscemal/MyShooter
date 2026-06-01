@@ -9,5 +9,14 @@ namespace MyShooter.Combat
     {
         /// <summary>True while the round is live and combatants are allowed to shoot.</summary>
         public static bool CombatEnabled = true;
+
+        /// <summary>
+        /// When false (team modes), damage between combatants on the same <see cref="Team"/> is ignored —
+        /// you can't kill your own teammates. Battle-royale sets it true (free-for-all: everyone hostile).
+        /// </summary>
+        public static bool FriendlyFire = false;
+
+        /// <summary>True while the in-game pause menu is open (gameplay look/fire is suppressed).</summary>
+        public static bool Paused = false;
     }
 }

@@ -177,18 +177,31 @@ namespace MyShooter.UI
 
         private GameObject BuildSettingsPanel(RectTransform root)
         {
-            GameObject panel = BuildPanelContainer(root, "SettingsPanel", 720f, 600f);
+            GameObject panel = BuildPanelContainer(root, "SettingsPanel", 760f, 780f);
             var col = panel.GetComponent<RectTransform>();
 
             AddHeader(col, "SETTINGS");
-            CreateSlider(col, "Look Sensitivity", new Vector2(0f, 150f), 0.25f, 3f,
+            CreateSlider(col, "Look Sensitivity", new Vector2(0f, 240f), 0.25f, 3f,
                 GameSettings.LookSensitivity, v => GameSettings.LookSensitivity = v);
-            CreateSlider(col, "Master Volume", new Vector2(0f, 50f), 0f, 1f,
+            CreateSlider(col, "Master Volume", new Vector2(0f, 140f), 0f, 1f,
                 GameSettings.MasterVolume, v => { GameSettings.MasterVolume = v; AudioListener.volume = v; });
-            CreateToggle(col, "Invert Look Y", new Vector2(0f, -40f),
+
+            Text gfx = null;
+            gfx = CreateSelector(col, "GRAPHICS", new Vector2(0f, 40f),
+                () => { GameSettings.GraphicsQuality--; gfx.text = GameSettings.GraphicsLabels[GameSettings.GraphicsQuality]; GameSettings.ApplyGraphics(); },
+                () => { GameSettings.GraphicsQuality++; gfx.text = GameSettings.GraphicsLabels[GameSettings.GraphicsQuality]; GameSettings.ApplyGraphics(); });
+            gfx.text = GameSettings.GraphicsLabels[GameSettings.GraphicsQuality];
+
+            Text fps = null;
+            fps = CreateSelector(col, "MAX FPS", new Vector2(0f, -60f),
+                () => { GameSettings.FpsIndex = (GameSettings.FpsIndex + GameSettings.FpsOptions.Length - 1) % GameSettings.FpsOptions.Length; fps.text = GameSettings.FpsLabels[GameSettings.FpsIndex]; GameSettings.ApplyGraphics(); },
+                () => { GameSettings.FpsIndex = (GameSettings.FpsIndex + 1) % GameSettings.FpsOptions.Length; fps.text = GameSettings.FpsLabels[GameSettings.FpsIndex]; GameSettings.ApplyGraphics(); });
+            fps.text = GameSettings.FpsLabels[GameSettings.FpsIndex];
+
+            CreateToggle(col, "Invert Look Y", new Vector2(0f, -160f),
                 GameSettings.InvertY, v => GameSettings.InvertY = v);
 
-            CreateButton(col, "BACK", new Vector2(0f, -200f), () =>
+            CreateButton(col, "BACK", new Vector2(0f, -270f), () =>
             {
                 GameSettings.Apply();
                 ShowPanel(_mainPanel);

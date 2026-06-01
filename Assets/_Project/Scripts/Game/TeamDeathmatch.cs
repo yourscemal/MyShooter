@@ -53,6 +53,9 @@ namespace MyShooter.Game
         private void Start()
         {
             MatchState.CombatEnabled = false;
+            MatchState.FriendlyFire = false; // team mode: you can't damage your own team
+            MatchState.Paused = false;
+            StartAmbience();
             RegisterPlayer();
             SpawnTeam(Team.A, _friendlyBots, _teamASpawnCenter, _teamBSpawnCenter, "Ally");
             SpawnTeam(Team.B, _enemyBots, _teamBSpawnCenter, _teamASpawnCenter, "Enemy");
@@ -60,6 +63,18 @@ namespace MyShooter.Game
 
             CurrentPhase = Phase.Countdown;
             _phaseTimer = _countdownSeconds;
+        }
+
+        /// <summary>Low looping wind bed so the map isn't silent (2D, quiet, under the action).</summary>
+        private void StartAmbience()
+        {
+            var src = gameObject.AddComponent<AudioSource>();
+            src.clip = MyShooter.Audio.ProceduralSfx.Wind();
+            src.loop = true;
+            src.spatialBlend = 0f;
+            src.volume = 0.22f;
+            src.playOnAwake = false;
+            src.Play();
         }
 
         private void Update()

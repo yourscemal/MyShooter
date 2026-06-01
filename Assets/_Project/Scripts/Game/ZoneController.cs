@@ -15,7 +15,8 @@ namespace MyShooter.Game
     {
         [SerializeField] private float _damagePerTick = 4f;
         [SerializeField] private float _tickInterval = 1f;
-        [SerializeField] private Color _wallColor = new(0.25f, 0.7f, 1f, 0.22f);
+        [Tooltip("Storm wall colour — a bright, menacing red so the closing zone reads at a distance.")]
+        [SerializeField] private Color _wallColor = new(1f, 0.15f, 0.12f, 0.34f);
 
         public Vector3 Center { get; private set; }
         public float CurrentRadius { get; private set; }
@@ -104,11 +105,17 @@ namespace MyShooter.Game
             var mr = go.GetComponent<MeshRenderer>();
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
+            // Explicit transparent + double-sided setup so the wall reliably draws from inside the zone
+            // (the previous setup left the inside faces culled, which is why the storm looked invisible).
             var mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             mat.SetFloat("_Surface", 1f); // transparent
-            mat.SetFloat("_Blend", 0f);
-            mat.renderQueue = 3000;
+            mat.SetFloat("_Blend", 0f);   // alpha blend
+            mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetFloat("_Cull", (float)CullMode.Off); // render both faces (visible from in and out)
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = 3000;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", _wallColor);
             mat.color = _wallColor;
             mr.sharedMaterial = mat;

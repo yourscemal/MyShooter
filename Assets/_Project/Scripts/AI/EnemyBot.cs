@@ -72,6 +72,16 @@ namespace MyShooter.AI
 
         private int _strafeDir = 1;
         private float _nextStrafeFlipTime;
+
+        // Smarter targeting: react with a short human-like delay, and hunt the last place the target was
+        // seen rather than its live position (no wall-hacking). Personality is randomized per bot in Awake.
+        private static AudioClip _gunshotClip;
+        private AudioSource _audio;
+        private float _reactionDelay;
+        private float _targetVisibleSince = -999f;
+        private bool _couldSeeLast;
+        private Vector3 _lastKnownTargetPos;
+        private bool _hasLastKnown;
         private Transform _modelRoot;     // instantiated soldier model (collapsed on death)
         private Vector3 _modelLocalPos;
         private bool _freeForAll;         // battle-royale: hostile to everyone, not just the other team
@@ -114,6 +124,20 @@ namespace MyShooter.AI
             BuildVisuals();
             BuildTracer();
             BuildNameLabel();
+
+            // Spatial gunfire so you hear nearby firefights (the clip is shared across all bots).
+            if (_gunshotClip == null) _gunshotClip = MyShooter.Audio.ProceduralSfx.Gunshot();
+            _audio = gameObject.AddComponent<AudioSource>();
+            _audio.playOnAwake = false;
+            _audio.spatialBlend = 1f;
+            _audio.minDistance = 5f;
+            _audio.maxDistance = 80f;
+            _audio.rolloffMode = AudioRolloffMode.Linear;
+
+            // Per-bot personality so they don't all behave identically (no change to accuracy).
+            _reactionDelay = UnityEngine.Random.Range(0.18f, 0.5f);
+            _preferredRange *= UnityEngine.Random.Range(0.8f, 1.25f);
+            _attackCooldown *= UnityEngine.Random.Range(0.85f, 1.2f);
         }
 
         /// <summary>Keeps the floating name tag facing the camera (cheap per-frame billboard).</summary>
@@ -180,7 +204,23 @@ namespace MyShooter.AI
             float distance = toTarget.magnitude;
             bool canSee = distance <= _detectionRange && HasLineOfSight();
 
-            Vector3 horizontal = ComputeTacticalMove(toTarget, distance, canSee);
+            // Remember the last spot we actually saw the target, and stamp when sight was regained so a
+            // short reaction delay precedes the first shot (less robotic, without changing accuracy).
+            if (canSee)
+            {
+                _lastKnownTargetPos = _target.transform.position;
+                _hasLastKnown = true;
+                if (!_couldSeeLast) _targetVisibleSince = Time.time;
+            }
+            _couldSeeLast = canSee;
+
+            // Steer toward the live target when seen, otherwise hunt the last place we saw it (no wall-hack);
+            // once we reach that spot still blind, drop it and let retargeting wander/reacquire.
+            Vector3 goal = canSee || !_hasLastKnown ? _target.transform.position : _lastKnownTargetPos;
+            Vector3 toGoal = new Vector3(goal.x - transform.position.x, 0f, goal.z - transform.position.z);
+            if (!canSee && _hasLastKnown && toGoal.magnitude < 2f) _hasLastKnown = false;
+
+            Vector3 horizontal = ComputeTacticalMove(toGoal, distance, canSee);
             horizontal = AvoidObstacles(horizontal);
             ApplyGravity(horizontal);
             UpdateAnimator(horizontal);
@@ -188,7 +228,8 @@ namespace MyShooter.AI
             if (canSee)
             {
                 FaceToward(_target.transform.position);
-                if (MatchState.CombatEnabled && distance <= _attackRange && Time.time >= _nextAttackTime)
+                bool reacted = Time.time - _targetVisibleSince >= _reactionDelay;
+                if (MatchState.CombatEnabled && reacted && distance <= _attackRange && Time.time >= _nextAttackTime)
                     Attack();
             }
         }
@@ -300,6 +341,7 @@ namespace MyShooter.AI
             _nextAttackTime = Time.time + _attackCooldown;
             _fireTimer = _fireHold;
             SpawnMuzzleFlash();
+            if (_audio != null && _gunshotClip != null) _audio.PlayOneShot(_gunshotClip, 0.45f);
             Vector3 origin = Eye;
             Vector3 aimAt = _target.transform.position + Vector3.up * 1.5f;
             Vector3 dir = (aimAt - origin).normalized;

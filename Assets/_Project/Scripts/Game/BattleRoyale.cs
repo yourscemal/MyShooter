@@ -72,6 +72,9 @@ namespace MyShooter.Game
         private void Start()
         {
             MatchState.CombatEnabled = false;
+            MatchState.FriendlyFire = true; // battle-royale is free-for-all: everyone can hurt everyone
+            MatchState.Paused = false;
+            StartAmbience();
             RegisterPlayer();
             SpawnField();
             SpawnLoot();
@@ -254,6 +257,18 @@ namespace MyShooter.Game
             for (int i = 0; i < _ammoPickups; i++)
                 if (TryGroundPoint(out Vector3 pos))
                     AmmoPickup.Spawn(_ammoPerPickup, pos);
+        }
+
+        /// <summary>Low looping wind bed so the map isn't silent (2D, quiet, under the action).</summary>
+        private void StartAmbience()
+        {
+            var src = gameObject.AddComponent<AudioSource>();
+            src.clip = MyShooter.Audio.ProceduralSfx.Wind();
+            src.loop = true;
+            src.spatialBlend = 0f;
+            src.volume = 0.22f;
+            src.playOnAwake = false;
+            src.Play();
         }
 
         private bool TryGroundPoint(out Vector3 point)

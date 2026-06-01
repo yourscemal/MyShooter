@@ -4,7 +4,8 @@
     "references": [
         "MyShooter.Combat",
         "MyShooter.AI",
-        "MyShooter.Weapons"
+        "MyShooter.Weapons",
+        "MyShooter.Audio"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

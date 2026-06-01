@@ -222,6 +222,8 @@ namespace MyShooter.Player
 
         private void Update()
         {
+            if (MyShooter.Combat.MatchState.Paused)
+                return; // pause menu open: don't turn/move (mouse look isn't time-scaled, so gate it here)
             HandleLook();
             HandleCrouch();
             HandleMovement();

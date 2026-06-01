@@ -22,6 +22,8 @@ namespace MyShooter.Combat
 
         public float MaxArmor => _maxArmor;
         public float Armor { get; private set; }
+
+        private Combatant _combatant; // resolved lazily for friendly-fire checks
         public float ArmorNormalised => _maxArmor > 0f ? Armor / _maxArmor : 0f;
 
         /// <summary>Raised on every non-lethal and lethal hit.</summary>
@@ -45,6 +47,16 @@ namespace MyShooter.Combat
         {
             if (!IsAlive)
                 return;
+
+            // Friendly fire: in team modes a hit from a same-team combatant is ignored (you can still hurt
+            // yourself, e.g. your own grenade). Free-for-all / battle-royale sets FriendlyFire = true.
+            if (!MatchState.FriendlyFire && info.Source != null && info.Source != gameObject)
+            {
+                if (_combatant == null) _combatant = GetComponent<Combatant>();
+                if (_combatant != null && Combatant.TryGetTeam(info.Source, out Team sourceTeam)
+                    && sourceTeam == _combatant.Team)
+                    return;
+            }
 
             float remaining = info.Amount;
             if (Armor > 0f)

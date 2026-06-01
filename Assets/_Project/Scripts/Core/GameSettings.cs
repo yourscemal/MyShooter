@@ -18,6 +18,17 @@ namespace MyShooter.Core
         private const string InvertKey = "settings.invertY";
         private const string SceneKey = "selection.scene";
         private const string ModeKey = "selection.mode";
+        private const string QualityKey = "settings.graphicsQuality";
+        private const string FpsKey = "settings.targetFps";
+
+        /// <summary>Selectable frame-rate caps. 0 = uncapped (the device decides).</summary>
+        public static readonly int[] FpsOptions = { 30, 60, 120, 0 };
+
+        /// <summary>Human labels for <see cref="FpsOptions"/> (index-aligned).</summary>
+        public static readonly string[] FpsLabels = { "30 FPS", "60 FPS", "120 FPS", "Unlimited" };
+
+        /// <summary>Graphics-fidelity presets (index-aligned with the levels applied in <see cref="ApplyGraphics"/>).</summary>
+        public static readonly string[] GraphicsLabels = { "Performance", "Balanced", "Max" };
 
         /// <summary>Look sensitivity multiplier (1 = the controller's authored default). Range ~0.25–3.</summary>
         public static float LookSensitivity
@@ -54,14 +65,75 @@ namespace MyShooter.Core
             set => PlayerPrefs.SetString(ModeKey, value);
         }
 
-        /// <summary>Persists pending writes and applies global settings (audio). Call after editing settings.</summary>
+        /// <summary>
+        /// Graphics-fidelity preset (0 = Performance, 1 = Balanced, 2 = Max). Defaults to Max so the game
+        /// looks its best out of the box. Drives global quality knobs in <see cref="ApplyGraphics"/> (works
+        /// even though the project ships a single URP quality tier).
+        /// </summary>
+        public static int GraphicsQuality
+        {
+            get => Mathf.Clamp(PlayerPrefs.GetInt(QualityKey, GraphicsLabels.Length - 1), 0, GraphicsLabels.Length - 1);
+            set => PlayerPrefs.SetInt(QualityKey, Mathf.Clamp(value, 0, GraphicsLabels.Length - 1));
+        }
+
+        /// <summary>Index into <see cref="FpsOptions"/> for the chosen frame-rate cap (default 60 FPS).</summary>
+        public static int FpsIndex
+        {
+            get => Mathf.Clamp(PlayerPrefs.GetInt(FpsKey, 1), 0, FpsOptions.Length - 1);
+            set => PlayerPrefs.SetInt(FpsKey, Mathf.Clamp(value, 0, FpsOptions.Length - 1));
+        }
+
+        /// <summary>Persists pending writes and applies global settings (audio, graphics, frame-rate).</summary>
         public static void Apply()
         {
             AudioListener.volume = MasterVolume;
+            ApplyGraphics();
             PlayerPrefs.Save();
         }
 
         /// <summary>Applies settings that must take effect at startup. Safe to call from any scene load.</summary>
-        public static void ApplyAtStartup() => AudioListener.volume = MasterVolume;
+        public static void ApplyAtStartup()
+        {
+            AudioListener.volume = MasterVolume;
+            ApplyGraphics();
+        }
+
+        /// <summary>
+        /// Applies the graphics preset (global quality knobs that work regardless of how many URP tiers
+        /// exist) and the frame-rate cap. vSync is disabled so the cap actually holds.
+        /// </summary>
+        public static void ApplyGraphics()
+        {
+            switch (GraphicsQuality)
+            {
+                case 0: // Performance
+                    QualitySettings.globalTextureMipmapLimit = 1;
+                    QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;
+                    QualitySettings.shadows = ShadowQuality.HardOnly;
+                    QualitySettings.shadowResolution = ShadowResolution.Low;
+                    QualitySettings.shadowDistance = 40f;
+                    QualitySettings.lodBias = 0.7f;
+                    break;
+                case 1: // Balanced
+                    QualitySettings.globalTextureMipmapLimit = 0;
+                    QualitySettings.anisotropicFiltering = AnisotropicFiltering.Enable;
+                    QualitySettings.shadows = ShadowQuality.All;
+                    QualitySettings.shadowResolution = ShadowResolution.High;
+                    QualitySettings.shadowDistance = 90f;
+                    QualitySettings.lodBias = 1f;
+                    break;
+                default: // Max
+                    QualitySettings.globalTextureMipmapLimit = 0;
+                    QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+                    QualitySettings.shadows = ShadowQuality.All;
+                    QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
+                    QualitySettings.shadowDistance = 160f;
+                    QualitySettings.lodBias = 2f;
+                    break;
+            }
+
+            QualitySettings.vSyncCount = 0; // otherwise vSync overrides the target frame rate
+            Application.targetFrameRate = FpsOptions[FpsIndex] <= 0 ? -1 : FpsOptions[FpsIndex];
+        }
     }
 }
