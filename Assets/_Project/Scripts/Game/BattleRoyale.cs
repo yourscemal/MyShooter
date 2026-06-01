@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using MyShooter.AI;
 using MyShooter.Combat;
+using MyShooter.Weapons;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -32,6 +33,13 @@ namespace MyShooter.Game
         [SerializeField] private float[] _zoneRadii = { 90f, 55f, 30f, 14f, 5f };
         [SerializeField] private float _holdSeconds = 14f;
         [SerializeField] private float _shrinkSeconds = 10f;
+
+        [Header("Loot (scattered on the ground — you land with only a knife)")]
+        [Tooltip("Weapon types that spawn as ground pickups.")]
+        [SerializeField] private WeaponConfig[] _lootWeapons;
+        [SerializeField] private int _weaponPickups = 16;
+        [SerializeField] private int _ammoPickups = 12;
+        [SerializeField] private int _ammoPerPickup = 60;
 
         [Header("Rules")]
         [SerializeField] private float _countdownSeconds = 3f;
@@ -66,6 +74,7 @@ namespace MyShooter.Game
             MatchState.CombatEnabled = false;
             RegisterPlayer();
             SpawnField();
+            SpawnLoot();
 
             Zone = gameObject.AddComponent<ZoneController>();
             Zone.Initialize(new Vector3(_mapCenter.x, _mapCenter.y, _mapCenter.z), _initialRadius);
@@ -230,6 +239,21 @@ namespace MyShooter.Game
 
             if (go.TryGetComponent(out Health health))
                 Track(health);
+        }
+
+        private void SpawnLoot()
+        {
+            if (_lootWeapons != null && _lootWeapons.Length > 0)
+                for (int i = 0; i < _weaponPickups; i++)
+                {
+                    if (!TryGroundPoint(out Vector3 pos)) continue;
+                    WeaponConfig cfg = _lootWeapons[UnityEngine.Random.Range(0, _lootWeapons.Length)];
+                    WeaponPickup.Spawn(cfg, pos);
+                }
+
+            for (int i = 0; i < _ammoPickups; i++)
+                if (TryGroundPoint(out Vector3 pos))
+                    AmmoPickup.Spawn(_ammoPerPickup, pos);
         }
 
         private bool TryGroundPoint(out Vector3 point)

@@ -3,7 +3,8 @@
     "rootNamespace": "MyShooter.Game",
     "references": [
         "MyShooter.Combat",
-        "MyShooter.AI"
+        "MyShooter.AI",
+        "MyShooter.Weapons"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

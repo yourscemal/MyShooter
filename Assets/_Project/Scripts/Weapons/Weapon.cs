@@ -70,6 +70,14 @@ namespace MyShooter.Weapons
             AmmoChanged?.Invoke(Magazine, Reserve);
         }
 
+        /// <summary>Adds reserve ammunition (e.g. from a ground pickup).</summary>
+        public void AddReserve(int amount)
+        {
+            if (amount <= 0) return;
+            Reserve += amount;
+            AmmoChanged?.Invoke(Magazine, Reserve);
+        }
+
         /// <summary>
         /// Attempts to fire one round along the given ray. Returns true if a shot actually went off
         /// (respects fire rate, ammo, and reload state). <paramref name="aiming"/> tightens spread.

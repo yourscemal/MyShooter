@@ -42,7 +42,7 @@ namespace MyShooter.AI
         [SerializeField] private float _aimSpread = 4f;
 
         [Header("Life")]
-        [SerializeField] private float _respawnDelay = 4f;
+        [SerializeField] private float _respawnDelay = 4.8f;
 
         [Header("Tactics")]
         [Tooltip("Distance the bot tries to hold from its target while fighting (circle-strafes around it).")]
@@ -367,7 +367,7 @@ namespace MyShooter.AI
         /// <summary>Battle-royale death: play the death animation, lie a moment, then remove (no respawn).</summary>
         private IEnumerator EliminateRoutine()
         {
-            yield return new WaitForSeconds(3f);
+            yield return new WaitForSeconds(4.6f); // let the full death animation play before removing
             SetVisible(false);
             enabled = false; // stop acting; stays a dead (not-alive) combatant for the alive count
         }
@@ -476,6 +476,10 @@ namespace MyShooter.AI
                 _modelRoot = model.transform;
                 _modelLocalPos = _modelRoot.localPosition;
                 _anim = model.GetComponentInChildren<Animator>();
+                // Keep animating (and play the death transition) even when off the player's camera —
+                // otherwise culled bots freeze mid-pose and never visibly die.
+                if (_anim != null)
+                    _anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 _renderers = model.GetComponentsInChildren<Renderer>(true);
                 return;
             }

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using MyShooter.Audio;
 using MyShooter.GameInput;
 using MyShooter.Weapons;
 using UnityEngine;
@@ -6,110 +8,164 @@ using UnityEngine;
 namespace MyShooter.Player
 {
     /// <summary>
-    /// The player's carried weapons and the active selection. Switching (Q / gamepad north, or the HUD's
-    /// weapon buttons) swaps the runtime <see cref="Weapon"/>'s config and ammo, remembering each slot's
-    /// remaining ammo, and re-mounts the matching model on the third-person body's <see cref="WeaponMount"/>.
+    /// The player's carried weapons and active selection. Holds an optional permanent <see cref="_knife"/>
+    /// slot (never dropped) plus gun slots seeded from <see cref="_startingWeapons"/>. In battle royale you
+    /// start with just the knife and scavenge guns: <see cref="PickUpWeapon"/> fills the gun slot and
+    /// returns the weapon it displaced (so the looter can drop it on the ground), playing an equip sound.
+    /// Switching (Q / gamepad north, or the HUD) swaps the runtime <see cref="Weapon"/>'s config + ammo and
+    /// re-mounts the third-person model.
     ///
-    /// <para>Note: the animated first-person viewmodel is currently rigged to the assault-rifle arms, so the
-    /// on-screen FP gun stays that rig regardless of slot — but stats, ammo, recoil, and the third-person /
-    /// world weapon all switch. A second rigged viewmodel would complete the visual swap (see ROADMAP).</para>
+    /// <para>Note: the animated first-person viewmodel is rigged to the assault-rifle arms, so the on-screen
+    /// FP gun stays that rig regardless of slot — stats, ammo, recoil, and the third-person weapon switch.</para>
     /// </summary>
     public class PlayerLoadout : MonoBehaviour
     {
         [SerializeField] private InputReader _input;
         [SerializeField] private Weapon _weapon;
-        [Tooltip("Third-person body weapon mount (re-mounted on switch). Auto-resolved from children.")]
         [SerializeField] private WeaponMount _bodyMount;
-        [Tooltip("Carried weapons, in slot order (slot 1 = primary).")]
-        [SerializeField] private WeaponConfig[] _weapons;
+        [Tooltip("Guns the player starts with (slot order). Empty for battle-royale (scavenge from the ground).")]
+        [SerializeField] private WeaponConfig[] _startingWeapons;
+        [Tooltip("Optional permanent melee kept as the last slot and never dropped (the knife).")]
+        [SerializeField] private WeaponConfig _knife;
 
-        public WeaponConfig[] Weapons => _weapons;
         public int ActiveSlot { get; private set; }
-        public WeaponConfig ActiveConfig => _weapons != null && ActiveSlot < _weapons.Length ? _weapons[ActiveSlot] : null;
+        public WeaponConfig[] Weapons => _slots.ToArray();
+        public WeaponConfig ActiveConfig => ActiveSlot < _slots.Count ? _slots[ActiveSlot] : null;
 
-        /// <summary>Raised when the active slot changes (new slot index). HUD listens to re-highlight.</summary>
+        /// <summary>Raised when the active slot changes (new slot index).</summary>
         public event Action<int> ActiveSlotChanged;
-        /// <summary>Raised once the loadout is initialised (HUD listens to build the slot list).</summary>
+        /// <summary>Raised when the loadout is first built or its contents change (HUD rebuilds the strip).</summary>
         public event Action LoadoutReady;
 
-        private int[] _magazine;
-        private int[] _reserve;
+        private readonly List<WeaponConfig> _slots = new();
+        private readonly List<int> _mag = new();
+        private readonly List<int> _reserve = new();
+        private int _knifeIndex = -1;
+        private AudioSource _equipSource;
 
         private void Awake()
         {
             if (_weapon == null) _weapon = GetComponentInChildren<Weapon>();
             if (_bodyMount == null) _bodyMount = GetComponentInChildren<WeaponMount>();
 
-            // Seed per-slot ammo from each config.
-            int n = _weapons != null ? _weapons.Length : 0;
-            _magazine = new int[n];
-            _reserve = new int[n];
-            for (int i = 0; i < n; i++)
+            _equipSource = gameObject.AddComponent<AudioSource>();
+            _equipSource.playOnAwake = false;
+            _equipSource.spatialBlend = 0f;
+
+            if (_startingWeapons != null)
+                foreach (var w in _startingWeapons)
+                    if (w != null) AddSlot(w);
+            if (_knife != null)
             {
-                _magazine[i] = _weapons[i] != null ? _weapons[i].MagazineSize : 0;
-                _reserve[i] = _weapons[i] != null ? _weapons[i].ReserveAmmo : 0;
+                AddSlot(_knife);
+                _knifeIndex = _slots.Count - 1;
             }
         }
 
         private void Start()
         {
-            // Default the active slot to whatever the Weapon already had configured, else slot 0.
-            if (_weapon != null && _weapon.Config != null && _weapons != null)
-                for (int i = 0; i < _weapons.Length; i++)
-                    if (_weapons[i] == _weapon.Config) { ActiveSlot = i; break; }
-
-            EquipSlot(ActiveSlot, refill: true);
+            if (_slots.Count == 0)
+                return;
+            // Match whatever the Weapon already had, else the first slot.
+            if (_weapon != null && _weapon.Config != null)
+                for (int i = 0; i < _slots.Count; i++)
+                    if (_slots[i] == _weapon.Config) { ActiveSlot = i; break; }
+            EquipSlot(ActiveSlot, refill: true, sound: false);
             LoadoutReady?.Invoke();
         }
 
-        private void OnEnable()
+        private void OnEnable()  { if (_input != null) _input.SwapWeaponPerformed += CycleNext; }
+        private void OnDisable() { if (_input != null) _input.SwapWeaponPerformed -= CycleNext; }
+
+        private void AddSlot(WeaponConfig cfg)
         {
-            if (_input != null) _input.SwapWeaponPerformed += CycleNext;
+            _slots.Add(cfg);
+            _mag.Add(cfg != null ? cfg.MagazineSize : 0);
+            _reserve.Add(cfg != null ? cfg.ReserveAmmo : 0);
         }
 
-        private void OnDisable()
-        {
-            if (_input != null) _input.SwapWeaponPerformed -= CycleNext;
-        }
-
-        /// <summary>Cycles to the next carried weapon (wraps).</summary>
         public void CycleNext()
         {
-            if (_weapons == null || _weapons.Length < 2)
-                return;
-            SelectSlot((ActiveSlot + 1) % _weapons.Length);
+            if (_slots.Count < 2) return;
+            SelectSlot((ActiveSlot + 1) % _slots.Count);
         }
 
-        /// <summary>Selects a specific slot (used by the HUD weapon buttons).</summary>
         public void SelectSlot(int slot)
         {
-            if (_weapons == null || slot < 0 || slot >= _weapons.Length || slot == ActiveSlot || _weapons[slot] == null)
-                return;
+            if (slot < 0 || slot >= _slots.Count || slot == ActiveSlot || _slots[slot] == null) return;
             RememberCurrentAmmo();
             ActiveSlot = slot;
-            EquipSlot(slot, refill: false);
+            EquipSlot(slot, refill: false, sound: true);
             ActiveSlotChanged?.Invoke(slot);
+        }
+
+        /// <summary>
+        /// Picks up a ground weapon: fills the (first non-knife) gun slot, equipping it, and returns the
+        /// weapon it replaced so the caller can drop it — or null if a slot was empty. Plays the equip sound.
+        /// </summary>
+        public WeaponConfig PickUpWeapon(WeaponConfig gun)
+        {
+            if (gun == null) return null;
+            RememberCurrentAmmo();
+
+            int gunSlot = FirstGunSlot();
+            WeaponConfig dropped = null;
+            if (gunSlot >= 0)
+            {
+                dropped = _slots[gunSlot];
+                _slots[gunSlot] = gun;
+                _mag[gunSlot] = gun.MagazineSize;
+                _reserve[gunSlot] = gun.ReserveAmmo;
+            }
+            else
+            {
+                // No gun slot yet (knife only) — insert the gun before the knife.
+                int at = _knifeIndex >= 0 ? _knifeIndex : _slots.Count;
+                _slots.Insert(at, gun);
+                _mag.Insert(at, gun.MagazineSize);
+                _reserve.Insert(at, gun.ReserveAmmo);
+                if (_knifeIndex >= 0) _knifeIndex++;
+                gunSlot = at;
+            }
+
+            ActiveSlot = gunSlot;
+            EquipSlot(gunSlot, refill: false, sound: true);
+            LoadoutReady?.Invoke();
+            ActiveSlotChanged?.Invoke(gunSlot);
+            return dropped;
+        }
+
+        /// <summary>Adds reserve ammo to the active weapon (ammo pickup). Returns true if any was needed.</summary>
+        public bool AddReserveAmmo(int amount)
+        {
+            if (_weapon == null || _weapon.Config == null) return false;
+            _weapon.AddReserve(amount);
+            if (ActiveSlot < _reserve.Count) _reserve[ActiveSlot] = _weapon.Reserve;
+            return true;
+        }
+
+        private int FirstGunSlot()
+        {
+            for (int i = 0; i < _slots.Count; i++)
+                if (i != _knifeIndex && _slots[i] != null) return i;
+            return -1;
         }
 
         private void RememberCurrentAmmo()
         {
-            if (_weapon == null || _magazine == null || ActiveSlot >= _magazine.Length)
-                return;
-            _magazine[ActiveSlot] = _weapon.Magazine;
+            if (_weapon == null || ActiveSlot >= _mag.Count) return;
+            _mag[ActiveSlot] = _weapon.Magazine;
             _reserve[ActiveSlot] = _weapon.Reserve;
         }
 
-        private void EquipSlot(int slot, bool refill)
+        private void EquipSlot(int slot, bool refill, bool sound)
         {
-            if (_weapon == null || _weapons == null || slot >= _weapons.Length)
-                return;
-            WeaponConfig cfg = _weapons[slot];
-            if (refill)
-                _weapon.Equip(cfg);
-            else
-                _weapon.Equip(cfg, _magazine[slot], _reserve[slot]);
-            if (_bodyMount != null)
-                _bodyMount.SetWeapon(cfg);
+            if (_weapon == null || slot >= _slots.Count) return;
+            WeaponConfig cfg = _slots[slot];
+            if (refill) _weapon.Equip(cfg);
+            else _weapon.Equip(cfg, _mag[slot], _reserve[slot]);
+            if (_bodyMount != null) _bodyMount.SetWeapon(cfg);
+            if (sound && _equipSource != null) _equipSource.PlayOneShot(ProceduralSfx.Equip(), 0.7f);
         }
     }
 }

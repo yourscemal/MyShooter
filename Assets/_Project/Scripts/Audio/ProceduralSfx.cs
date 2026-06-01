@@ -4,106 +4,159 @@ using UnityEngine;
 namespace MyShooter.Audio
 {
     /// <summary>
-    /// Generates placeholder sound effects procedurally at runtime, so the project ships with audible
-    /// feedback (gunfire, footsteps, reload, impacts, hurt) without committing any binary audio assets.
+    /// Generates sound effects procedurally at runtime, so the project ships with audible feedback
+    /// (gunfire, footsteps, reload, impacts, hurt, explosions) without committing any binary audio assets.
     ///
-    /// This mirrors the project-wide "build it in code" approach used for the input actions, the mobile
-    /// HUD, and the weapon viewmodel: it keeps Phase 3 dependency-free and reproducible, and the call
-    /// sites stay identical when real authored <see cref="AudioClip"/>s replace these later — just hand
-    /// <see cref="UnityEngine.AudioSource"/> a different clip.
+    /// Each effect layers a sharp transient, a saturated low body, and a filtered noise tail with proper
+    /// envelopes, run through soft saturation (tanh) for punch — a big step up from a single decaying tone.
+    /// Filter state is carried in closure-captured locals so generators can low-pass across samples.
+    /// Mirrors the project's "build it in code" approach; call sites are unchanged when authored
+    /// <see cref="AudioClip"/>s replace these (assign them on <c>PlayerAudio</c>).
     ///
     /// Synthesis is deterministic (fixed seeds) so clips are stable across runs and unit-testable.
     /// </summary>
     public static class ProceduralSfx
     {
         private const int SampleRate = 44100;
+        private const float TwoPi = Mathf.PI * 2f;
 
-        /// <summary>A dry, percussive gunshot: a bright noise crack over a short low-frequency body.</summary>
+        /// <summary>A punchy gunshot: sharp transient crack + saturated low body (pitch-dropping) + a dark,
+        /// filtered noise tail, soft-clipped for weight.</summary>
         public static AudioClip Gunshot()
         {
-            return Build("sfx_gunshot", 0.22f, seed: 1, (t, rng) =>
+            float lp = 0f, lp2 = 0f;
+            return Build("sfx_gunshot", 0.34f, seed: 1, (t, rng) =>
             {
-                float crack = (float)(rng.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-t * 55f);
-                float body = Mathf.Sin(2f * Mathf.PI * 90f * t) * Mathf.Exp(-t * 22f);
-                return Mathf.Clamp(crack * 0.9f + body * 0.5f, -1f, 1f);
+                float n = Noise(rng);
+                float crack = n * Mathf.Exp(-t * 130f);                       // initial snap
+                float pitch = Mathf.Lerp(170f, 68f, Mathf.Clamp01(t * 32f));  // body drops in pitch
+                float body = Mathf.Sin(TwoPi * pitch * t) * Mathf.Exp(-t * 26f);
+                lp = Mathf.Lerp(lp, n, 0.22f);                                 // 2-pole low-pass tail
+                lp2 = Mathf.Lerp(lp2, lp, 0.22f);
+                float tail = lp2 * Mathf.Exp(-t * 9f);
+                return Saturate((crack * 0.8f + body * 0.95f + tail * 0.7f) * 1.8f);
             });
         }
 
-        /// <summary>A soft, short footfall: low-passed noise with a quick attack and decay (concrete).</summary>
         public static AudioClip Footstep() => Footstep(SurfaceType.Concrete);
 
         /// <summary>
-        /// A footfall tuned for a given <see cref="SurfaceType"/>: surfaces differ in brightness (low-pass
-        /// amount), decay, and an optional ringing tone — concrete is a dull thud, metal rings, wood is a
-        /// hollow knock, dirt is a soft damped scuff. Deterministic per surface (stable, testable).
+        /// A footfall tuned per <see cref="SurfaceType"/>: a weighty low thud plus surface-coloured noise
+        /// (brightness / decay) and an optional ring — concrete thud, metal ring, wood knock, dirt scuff.
         /// </summary>
         public static AudioClip Footstep(SurfaceType surface)
         {
-            // Per-surface voice: lpAmount (0..1 toward brighter), decay rate, ring frequency Hz (0 = none),
-            // ring mix, and overall gain.
-            float lp, decay, ringHz, ringMix, gain;
+            float lpAmt, decay, ringHz, ringMix, gain, thudHz;
             switch (surface)
             {
-                case SurfaceType.Metal: lp = 0.55f; decay = 26f; ringHz = 1300f; ringMix = 0.35f; gain = 0.6f; break;
-                case SurfaceType.Wood:  lp = 0.30f; decay = 34f; ringHz = 320f;  ringMix = 0.30f; gain = 0.6f; break;
-                case SurfaceType.Dirt:  lp = 0.08f; decay = 50f; ringHz = 0f;    ringMix = 0f;    gain = 0.5f; break;
-                default:                lp = 0.12f; decay = 38f; ringHz = 0f;    ringMix = 0f;    gain = 0.6f; break; // Concrete
+                case SurfaceType.Metal: lpAmt = 0.55f; decay = 24f; ringHz = 1300f; ringMix = 0.4f;  gain = 0.7f; thudHz = 90f; break;
+                case SurfaceType.Wood:  lpAmt = 0.30f; decay = 30f; ringHz = 320f;  ringMix = 0.32f; gain = 0.7f; thudHz = 80f; break;
+                case SurfaceType.Dirt:  lpAmt = 0.10f; decay = 46f; ringHz = 0f;    ringMix = 0f;    gain = 0.6f; thudHz = 65f; break;
+                default:                lpAmt = 0.14f; decay = 34f; ringHz = 0f;    ringMix = 0f;    gain = 0.7f; thudHz = 75f; break; // Concrete
             }
 
             int seed = 2 + (int)surface;
             float low = 0f;
-            return Build("sfx_footstep_" + surface, 0.14f, seed, (t, rng) =>
+            return Build("sfx_footstep_" + surface, 0.16f, seed, (t, rng) =>
             {
-                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
-                low = Mathf.Lerp(low, noise, lp); // one-pole low-pass; higher lp = brighter
-                float env = Mathf.Exp(-t * decay) * Mathf.Min(1f, t * 120f);
-                float body = low * env;
-                float ring = ringHz > 0f ? Mathf.Sin(2f * Mathf.PI * ringHz * t) * Mathf.Exp(-t * decay * 0.8f) : 0f;
-                return Mathf.Clamp((body * (1f - ringMix) + ring * ringMix) * gain, -1f, 1f);
+                float noise = Noise(rng);
+                low = Mathf.Lerp(low, noise, lpAmt);
+                float env = Mathf.Exp(-t * decay) * Mathf.Min(1f, t * 140f);
+                float thud = Mathf.Sin(TwoPi * thudHz * t) * Mathf.Exp(-t * decay * 1.4f); // weight
+                float ring = ringHz > 0f ? Mathf.Sin(TwoPi * ringHz * t) * Mathf.Exp(-t * decay * 0.8f) : 0f;
+                float body = low * env * (1f - ringMix) + ring * ringMix;
+                return Saturate((body + thud * 0.6f) * gain);
             });
         }
 
-        /// <summary>Two mechanical clicks ~80&#160;ms apart, evoking a magazine swap.</summary>
+        /// <summary>A believable reload: mag-release click, mag-in thunk, then a metallic charging-handle
+        /// snap — three distinct mechanical hits with tonal colour, spaced over ~0.7&#160;s.</summary>
         public static AudioClip Reload()
         {
-            return Build("sfx_reload", 0.3f, seed: 3, (t, rng) =>
+            return Build("sfx_reload", 0.75f, seed: 3, (t, rng) =>
             {
-                float c1 = Click(t, 0.00f, rng);
-                float c2 = Click(t, 0.14f, rng);
-                return Mathf.Clamp(c1 + c2, -1f, 1f);
+                float a = MechClick(t, 0.00f, rng, 240f, 0.7f, 0f);     // mag release (dry, bright)
+                float b = MechClick(t, 0.26f, rng, 150f, 0.9f, 90f);    // mag seated (lower thunk)
+                float c = MechClick(t, 0.52f, rng, 300f, 0.8f, 520f);   // charging handle (metallic)
+                return Saturate(a + b + c);
             });
         }
 
-        /// <summary>A dull surface impact for bullet hits / hitmarkers.</summary>
+        /// <summary>A snappy surface impact for bullet hits / hitmarkers.</summary>
         public static AudioClip Impact()
         {
-            return Build("sfx_impact", 0.1f, seed: 4, (t, rng) =>
+            float lp = 0f;
+            return Build("sfx_impact", 0.12f, seed: 4, (t, rng) =>
             {
-                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
-                float tone = Mathf.Sin(2f * Mathf.PI * 220f * t);
-                return Mathf.Clamp((noise * 0.5f + tone * 0.5f) * Mathf.Exp(-t * 60f), -1f, 1f);
+                float n = Noise(rng);
+                lp = Mathf.Lerp(lp, n, 0.5f);
+                float tone = Mathf.Sin(TwoPi * 240f * t);
+                return Saturate((lp * 0.7f + tone * 0.4f) * Mathf.Exp(-t * 70f) * 1.3f);
             });
         }
 
-        /// <summary>A low pained grunt tone for when the player takes damage.</summary>
+        /// <summary>A breathy pained grunt (filtered noise + a vibrato'd falling formant) — not a pure beep.</summary>
         public static AudioClip Hurt()
         {
-            return Build("sfx_hurt", 0.28f, seed: 5, (t, _) =>
+            float lp = 0f;
+            return Build("sfx_hurt", 0.34f, seed: 5, (t, rng) =>
             {
-                float pitch = Mathf.Lerp(180f, 130f, t / 0.28f); // falling pitch
-                float tone = Mathf.Sin(2f * Mathf.PI * pitch * t);
-                float env = Mathf.Exp(-t * 9f) * Mathf.Min(1f, t * 60f);
-                return Mathf.Clamp(tone * env * 0.7f, -1f, 1f);
+                float n = Noise(rng);
+                lp = Mathf.Lerp(lp, n, 0.08f); // dark "breath"
+                float pitch = Mathf.Lerp(168f, 108f, t / 0.34f);
+                float vibrato = Mathf.Sin(TwoPi * 7f * t) * 0.5f;
+                float tone = Mathf.Sin(TwoPi * pitch * t + vibrato);
+                float env = Mathf.Exp(-t * 7f) * Mathf.Min(1f, t * 45f);
+                return Saturate((tone * 0.5f + lp * 0.6f) * env * 0.85f);
             });
         }
 
-        private static float Click(float t, float at, System.Random rng)
+        /// <summary>A deep grenade explosion: crack + a long pitch-dropping boom and a rumbling noise tail.</summary>
+        public static AudioClip Explosion()
+        {
+            float lp = 0f, lp2 = 0f;
+            return Build("sfx_explosion", 0.9f, seed: 6, (t, rng) =>
+            {
+                float n = Noise(rng);
+                float crack = n * Mathf.Exp(-t * 45f);
+                float boomHz = Mathf.Lerp(120f, 34f, Mathf.Clamp01(t * 3.5f));
+                float boom = Mathf.Sin(TwoPi * boomHz * t) * Mathf.Exp(-t * 5f);
+                lp = Mathf.Lerp(lp, n, 0.12f);
+                lp2 = Mathf.Lerp(lp2, lp, 0.12f);
+                float rumble = lp2 * Mathf.Exp(-t * 3.2f);
+                return Saturate((crack * 0.7f + boom * 1.15f + rumble * 0.8f) * 1.6f);
+            });
+        }
+
+        /// <summary>A quick weapon-ready "clack" for picking up / equipping a weapon.</summary>
+        public static AudioClip Equip()
+        {
+            return Build("sfx_equip", 0.3f, seed: 7, (t, rng) =>
+            {
+                float a = MechClick(t, 0.00f, rng, 280f, 0.8f, 110f);
+                float b = MechClick(t, 0.12f, rng, 200f, 0.7f, 70f);
+                return Saturate(a + b);
+            });
+        }
+
+        // ---- building blocks -------------------------------------------------------------
+
+        private static float Noise(System.Random rng) => (float)(rng.NextDouble() * 2.0 - 1.0);
+
+        /// <summary>Soft saturation (tanh) keeps peaks in range while adding weight/punch.</summary>
+        private static float Saturate(float x) => (float)Math.Tanh(x);
+
+        /// <summary>A single mechanical click at <paramref name="at"/> seconds: a fast noise burst plus a
+        /// short tonal "clack" (and optional low thunk) for a metallic, bodied hit.</summary>
+        private static float MechClick(float t, float at, System.Random rng, float clackHz, float gain, float thunkHz)
         {
             float local = t - at;
             if (local < 0f)
                 return 0f;
-            float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
-            return noise * Mathf.Exp(-local * 220f) * 0.8f;
+            float noise = Noise(rng) * Mathf.Exp(-local * 240f);
+            float clack = Mathf.Sin(TwoPi * clackHz * local) * Mathf.Exp(-local * 90f);
+            float thunk = thunkHz > 0f ? Mathf.Sin(TwoPi * thunkHz * local) * Mathf.Exp(-local * 55f) : 0f;
+            return (noise * 0.7f + clack * 0.5f + thunk * 0.6f) * gain;
         }
 
         /// <summary>

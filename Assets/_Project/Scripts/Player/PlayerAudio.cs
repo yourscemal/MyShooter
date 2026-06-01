@@ -32,6 +32,15 @@ namespace MyShooter.Player
         [SerializeField, Range(0f, 1f)] private float _hurtVolume = 0.9f;
         [SerializeField, Range(0f, 1f)] private float _landVolume = 0.6f;
 
+        [Header("Authored clips (optional — leave empty to use the procedural sounds)")]
+        [Tooltip("Drop in a real gunshot clip to override the procedural one. Same for the others below.")]
+        [SerializeField] private AudioClip _gunshotClip;
+        [SerializeField] private AudioClip _reloadClip;
+        [SerializeField] private AudioClip _impactClip;
+        [SerializeField] private AudioClip _hurtClip;
+        [Tooltip("Per-surface footstep clips, indexed by SurfaceType order. Any left empty fall back to procedural.")]
+        [SerializeField] private AudioClip[] _footstepClips;
+
         private AudioSource _weaponSource;
         private AudioSource _bodySource;
 
@@ -51,17 +60,20 @@ namespace MyShooter.Player
             _weaponSource = CreateSource();
             _bodySource = CreateSource();
 
-            // Generate placeholder clips once. Cheap, deterministic, no assets.
-            _gunshot = ProceduralSfx.Gunshot();
-            _reload = ProceduralSfx.Reload();
-            _impact = ProceduralSfx.Impact();
-            _hurt = ProceduralSfx.Hurt();
+            // Use authored clips when assigned, otherwise generate the procedural ones (deterministic, no assets).
+            _gunshot = _gunshotClip != null ? _gunshotClip : ProceduralSfx.Gunshot();
+            _reload = _reloadClip != null ? _reloadClip : ProceduralSfx.Reload();
+            _impact = _impactClip != null ? _impactClip : ProceduralSfx.Impact();
+            _hurt = _hurtClip != null ? _hurtClip : ProceduralSfx.Hurt();
 
-            // Pre-bake a footstep variant per surface so playback is allocation-free.
+            // Pre-bake a footstep variant per surface so playback is allocation-free (authored clip wins if set).
             var surfaces = (SurfaceType[])System.Enum.GetValues(typeof(SurfaceType));
             _footsteps = new AudioClip[surfaces.Length];
             foreach (SurfaceType s in surfaces)
-                _footsteps[(int)s] = ProceduralSfx.Footstep(s);
+            {
+                AudioClip authored = _footstepClips != null && (int)s < _footstepClips.Length ? _footstepClips[(int)s] : null;
+                _footsteps[(int)s] = authored != null ? authored : ProceduralSfx.Footstep(s);
+            }
         }
 
         /// <summary>Probes straight down for the surface under the player; defaults to concrete.</summary>

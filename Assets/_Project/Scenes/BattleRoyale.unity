@@ -137,6 +137,7 @@ GameObject:
   - component: {fileID: 1000108}
   - component: {fileID: 349489597}
   - component: {fileID: 1000109}
+  - component: {fileID: 349489598}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -296,6 +297,11 @@ MonoBehaviour:
   _reloadVolume: 0.8
   _hurtVolume: 0.9
   _landVolume: 0.6
+  _gunshotClip: {fileID: 0}
+  _reloadClip: {fileID: 0}
+  _impactClip: {fileID: 0}
+  _hurtClip: {fileID: 0}
+  _footstepClips: []
 --- !u!114 &1000108
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -654,6 +660,12 @@ MonoBehaviour:
   - 5
   _holdSeconds: 14
   _shrinkSeconds: 10
+  _lootWeapons:
+  - {fileID: 11400000, guid: 1b667c0d6fd547cd9c25117060373e12, type: 2}
+  - {fileID: 11400000, guid: 426b80d21ffc44e4d937b344bc0ac760, type: 2}
+  _weaponPickups: 16
+  _ammoPickups: 12
+  _ammoPerPickup: 60
   _countdownSeconds: 3
   _restartSeconds: 8
 --- !u!1001 &6052898
@@ -2909,9 +2921,22 @@ MonoBehaviour:
   _input: {fileID: 11400000, guid: 05fc8172995d438cbfa14191d97f729d, type: 2}
   _weapon: {fileID: 1000122}
   _bodyMount: {fileID: 0}
-  _weapons:
-  - {fileID: 11400000, guid: 1b667c0d6fd547cd9c25117060373e12, type: 2}
-  - {fileID: 0}
+  _startingWeapons: []
+  _knife: {fileID: 11400000, guid: dde4393665b4f4812baf4f2cea362ecd, type: 2}
+--- !u!114 &349489598
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1000100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3303dc272c266490eb601e7a4d674799, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MyShooter.Player::MyShooter.Player.PlayerLooter
+  _loadout: {fileID: 0}
+  _dropForward: 1.3
 --- !u!1 &356835792
 GameObject:
   m_ObjectHideFlags: 0
@@ -8620,8 +8645,10 @@ Material:
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
-  stringTagMap: {}
-  disabledShaderPasses: []
+  stringTagMap:
+    RenderType: Opaque
+  disabledShaderPasses:
+  - MOTIONVECTORS
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
@@ -8718,7 +8745,7 @@ Material:
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 0.12, g: 0.12, b: 0.13, a: 1}
-    - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _Color: {r: 0.11999995, g: 0.11999995, b: 0.12999997, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
   m_BuildTextureStacks: []
