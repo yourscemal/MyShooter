@@ -620,6 +620,7 @@ MonoBehaviour:
   _playerHealth: {fileID: 1000105}
   _loadout: {fileID: 0}
   _grenades: {fileID: 0}
+  _looter: {fileID: 0}
   _crosshairColor: {r: 1, g: 1, b: 1, a: 0.75}
   _hitmarkerColor: {r: 1, g: 0.3, b: 0.3, a: 1}
 --- !u!114 &1000204
@@ -2935,7 +2936,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3303dc272c266490eb601e7a4d674799, type: 3}
   m_Name: 
   m_EditorClassIdentifier: MyShooter.Player::MyShooter.Player.PlayerLooter
+  _input: {fileID: 0}
   _loadout: {fileID: 0}
+  _pickupRadius: 2.2
   _dropForward: 1.3
 --- !u!1 &356835792
 GameObject:
@@ -16652,6 +16655,12 @@ MonoBehaviour:
   _movementDamp: 0.1
   _aimDamp: 0.08
   _fireFade: 0.05
+  _weaponRef: {fileID: 0}
+  _loadout: {fileID: 0}
+  _riggedConfig: {fileID: 11400000, guid: 1b667c0d6fd547cd9c25117060373e12, type: 2}
+  _swapModelScale: 0.03
+  _swapModelOffset: {x: 0, y: 0, z: 0}
+  _swapModelEuler: {x: 0, y: 0, z: 0}
 --- !u!1 &6102360398754084496
 GameObject:
   m_ObjectHideFlags: 0

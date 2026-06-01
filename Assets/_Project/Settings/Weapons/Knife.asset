@@ -13,16 +13,17 @@ MonoBehaviour:
   m_Name: Knife
   m_EditorClassIdentifier: MyShooter.Weapons::MyShooter.Weapons.WeaponConfig
   DisplayName: Knife
+  Class: 1
   FireMode: 0
   Damage: 55
   FireRate: 140
-  Range: 2.6
+  Range: 2.2
   SpreadDegrees: 0
   AdsSpreadMultiplier: 1
   HitMask:
     serializedVersion: 2
     m_Bits: 4294967295
-  MagazineSize: 999
+  MagazineSize: 1
   ReserveAmmo: 0
   ReloadTime: 0
   AdsFieldOfView: 60

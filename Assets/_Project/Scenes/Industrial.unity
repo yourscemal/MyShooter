@@ -296,6 +296,11 @@ MonoBehaviour:
   _reloadVolume: 0.8
   _hurtVolume: 0.9
   _landVolume: 0.6
+  _gunshotClip: {fileID: 0}
+  _reloadClip: {fileID: 0}
+  _impactClip: {fileID: 0}
+  _hurtClip: {fileID: 0}
+  _footstepClips: []
 --- !u!114 &1000108
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -614,6 +619,7 @@ MonoBehaviour:
   _playerHealth: {fileID: 1000105}
   _loadout: {fileID: 0}
   _grenades: {fileID: 0}
+  _looter: {fileID: 0}
   _crosshairColor: {r: 1, g: 1, b: 1, a: 0.75}
   _hitmarkerColor: {r: 1, g: 0.3, b: 0.3, a: 1}
 --- !u!114 &1000204
@@ -4273,9 +4279,8 @@ MonoBehaviour:
   _input: {fileID: 11400000, guid: 05fc8172995d438cbfa14191d97f729d, type: 2}
   _weapon: {fileID: 1000122}
   _bodyMount: {fileID: 0}
-  _weapons:
-  - {fileID: 11400000, guid: 1b667c0d6fd547cd9c25117060373e12, type: 2}
-  - {fileID: 0}
+  _startingWeapons: []
+  _knife: {fileID: 0}
 --- !u!1001 &564873667
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -16618,6 +16623,12 @@ MonoBehaviour:
   _movementDamp: 0.1
   _aimDamp: 0.08
   _fireFade: 0.05
+  _weaponRef: {fileID: 0}
+  _loadout: {fileID: 0}
+  _riggedConfig: {fileID: 11400000, guid: 1b667c0d6fd547cd9c25117060373e12, type: 2}
+  _swapModelScale: 0.03
+  _swapModelOffset: {x: 0, y: 0, z: 0}
+  _swapModelEuler: {x: 0, y: 0, z: 0}
 --- !u!1 &6102360398754084496
 GameObject:
   m_ObjectHideFlags: 0

@@ -98,7 +98,7 @@ namespace MyShooter.Player
         {
             WeaponConfig cfg = _weapon.Config;
             float target;
-            if (aiming && cfg != null)
+            if (aiming && cfg != null && !cfg.IsMelee)
             {
                 target = cfg.AdsFieldOfView;
             }

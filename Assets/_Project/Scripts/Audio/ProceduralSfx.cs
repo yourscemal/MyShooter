@@ -139,6 +139,21 @@ namespace MyShooter.Audio
             });
         }
 
+        /// <summary>A short whoosh + faint blade ring for a melee swing (knife).</summary>
+        public static AudioClip MeleeSwing()
+        {
+            float lp = 0f;
+            return Build("sfx_melee", 0.26f, seed: 11, (t, rng) =>
+            {
+                // Rise-and-fall envelope shapes a noise whoosh; a low-pass turns hiss into airy "swish".
+                float env = Mathf.Sin(Mathf.Clamp01(t / 0.26f) * Mathf.PI);
+                env *= env;
+                lp = Mathf.Lerp(lp, Noise(rng), 0.08f);
+                float ring = Mathf.Sin(TwoPi * 900f * t) * Mathf.Exp(-t * 16f) * 0.18f;
+                return Saturate((lp * 2.4f + ring) * env);
+            });
+        }
+
         // ---- building blocks -------------------------------------------------------------
 
         private static float Noise(System.Random rng) => (float)(rng.NextDouble() * 2.0 - 1.0);

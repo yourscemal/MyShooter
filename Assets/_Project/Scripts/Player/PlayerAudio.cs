@@ -44,7 +44,7 @@ namespace MyShooter.Player
         private AudioSource _weaponSource;
         private AudioSource _bodySource;
 
-        private AudioClip _gunshot, _reload, _impact, _hurt;
+        private AudioClip _gunshot, _reload, _impact, _hurt, _meleeSwing;
         private AudioClip[] _footsteps; // one per SurfaceType, indexed by (int)surface
         private float _stepDistance;
 
@@ -65,6 +65,7 @@ namespace MyShooter.Player
             _reload = _reloadClip != null ? _reloadClip : ProceduralSfx.Reload();
             _impact = _impactClip != null ? _impactClip : ProceduralSfx.Impact();
             _hurt = _hurtClip != null ? _hurtClip : ProceduralSfx.Hurt();
+            _meleeSwing = ProceduralSfx.MeleeSwing();
 
             // Pre-bake a footstep variant per surface so playback is allocation-free (authored clip wins if set).
             var surfaces = (SurfaceType[])System.Enum.GetValues(typeof(SurfaceType));
@@ -122,7 +123,11 @@ namespace MyShooter.Player
                 _health.Damaged -= OnDamaged;
         }
 
-        private void OnFired() => _weaponSource.PlayOneShot(_gunshot, _fireVolume);
+        private void OnFired()
+        {
+            bool melee = _weapon != null && _weapon.Config != null && _weapon.Config.IsMelee;
+            _weaponSource.PlayOneShot(melee ? _meleeSwing : _gunshot, _fireVolume);
+        }
         private void OnReloadStarted() => _weaponSource.PlayOneShot(_reload, _reloadVolume);
 
         private void OnHitRegistered(bool hitDamageable)

@@ -28,6 +28,9 @@ namespace MyShooter.Player
         [Tooltip("Optional permanent melee kept as the last slot and never dropped (the knife).")]
         [SerializeField] private WeaponConfig _knife;
 
+        /// <summary>The shared input reader this loadout uses (so sibling player components can reuse it).</summary>
+        public InputReader Input => _input;
+
         public int ActiveSlot { get; private set; }
         public WeaponConfig[] Weapons => _slots.ToArray();
         public WeaponConfig ActiveConfig => ActiveSlot < _slots.Count ? _slots[ActiveSlot] : null;

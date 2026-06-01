@@ -24,6 +24,9 @@ namespace MyShooter.Weapons
         public int Reserve { get; private set; }
         public bool IsReloading { get; private set; }
 
+        /// <summary>True when the equipped weapon is a melee (knife): no ammo, no tracer, short-reach swing.</summary>
+        public bool IsMelee => _config != null && _config.IsMelee;
+
         public event Action<int, int> AmmoChanged;   // (magazine, reserve)
         public event Action Fired;
         public event Action<bool> HitRegistered;       // true when a damageable was hit
@@ -84,7 +87,13 @@ namespace MyShooter.Weapons
         /// </summary>
         public bool TryFire(Vector3 origin, Vector3 direction, bool aiming)
         {
-            if (_config == null || IsReloading || Time.time < _nextFireTime || Magazine <= 0)
+            if (_config == null || IsReloading || Time.time < _nextFireTime)
+                return false;
+
+            if (_config.IsMelee)
+                return TrySwing(origin, direction);
+
+            if (Magazine <= 0)
                 return false;
 
             _nextFireTime = Time.time + _config.SecondsBetweenShots;
@@ -114,9 +123,37 @@ namespace MyShooter.Weapons
             return true;
         }
 
+        /// <summary>
+        /// A melee swing: a short, slightly forgiving sphere-cast along the view ray. No ammo, no tracer —
+        /// just an immediate close-range hit. Reuses <see cref="Fired"/>/<see cref="HitRegistered"/> so the
+        /// viewmodel, audio and HUD react (they branch on <see cref="IsMelee"/>).
+        /// </summary>
+        private bool TrySwing(Vector3 origin, Vector3 direction)
+        {
+            _nextFireTime = Time.time + _config.SecondsBetweenShots;
+
+            const float swingRadius = 0.3f;
+            bool hitDamageable = false;
+            if (Physics.SphereCast(origin, swingRadius, direction, out RaycastHit hit, _config.Range,
+                    _config.HitMask, QueryTriggerInteraction.Ignore))
+            {
+                var damageable = hit.collider.GetComponentInParent<IDamageable>();
+                if (damageable != null && damageable.IsAlive)
+                {
+                    damageable.TakeDamage(new DamageInfo(_config.Damage, hit.point, hit.normal, direction, gameObject));
+                    hitDamageable = true;
+                    SpawnImpact(hit.point, hit.normal);
+                }
+            }
+
+            Fired?.Invoke();
+            HitRegistered?.Invoke(hitDamageable);
+            return true;
+        }
+
         public void Reload()
         {
-            if (_config == null || IsReloading) return;
+            if (_config == null || IsReloading || _config.IsMelee) return;
             if (Magazine >= _config.MagazineSize || Reserve <= 0) return;
             StartCoroutine(ReloadRoutine());
         }

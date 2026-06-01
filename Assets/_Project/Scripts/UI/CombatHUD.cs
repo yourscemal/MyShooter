@@ -21,6 +21,7 @@ namespace MyShooter.UI
         [SerializeField] private Health _playerHealth;
         [SerializeField] private PlayerLoadout _loadout;
         [SerializeField] private GrenadeThrower _grenades;
+        [SerializeField] private PlayerLooter _looter;
         [SerializeField] private Color _crosshairColor = new(1f, 1f, 1f, 0.8f);
         [SerializeField] private Color _hitmarkerColor = new(1f, 0.3f, 0.3f, 1f);
 
@@ -40,6 +41,7 @@ namespace MyShooter.UI
         private Image _healthFillImg;
         private CanvasGroup _hitmarker;
         private Image _damageFlash;
+        private Text _promptText;
         private RectTransform _slotsRoot;
         private readonly List<Image> _slotBoxes = new();
         private readonly List<Text> _slotLabels = new();
@@ -58,6 +60,7 @@ namespace MyShooter.UI
             }
             if (_loadout == null) _loadout = FindFirstObjectByType<PlayerLoadout>();
             if (_grenades == null) _grenades = FindFirstObjectByType<GrenadeThrower>();
+            if (_looter == null) _looter = FindFirstObjectByType<PlayerLooter>();
 
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (_font == null) _font = Font.CreateDynamicFontFromOSFont("Arial", 24);
@@ -88,6 +91,8 @@ namespace MyShooter.UI
                 _grenades.CountChanged += OnGrenadeCount;
                 OnGrenadeCount(_grenades.Count);
             }
+            if (_looter != null)
+                _looter.PromptChanged += OnPrompt;
         }
 
         private void OnDestroy()
@@ -111,6 +116,15 @@ namespace MyShooter.UI
             }
             if (_grenades != null)
                 _grenades.CountChanged -= OnGrenadeCount;
+            if (_looter != null)
+                _looter.PromptChanged -= OnPrompt;
+        }
+
+        private void OnPrompt(string text)
+        {
+            if (_promptText == null) return;
+            _promptText.text = text ?? "";
+            _promptText.enabled = !string.IsNullOrEmpty(text);
         }
 
         private void Update()
@@ -136,7 +150,11 @@ namespace MyShooter.UI
 
         private void OnAmmoChanged(int magazine, int reserve)
         {
-            if (_ammoText != null) _ammoText.text = $"{magazine} <size=30><color=#9AA0A8>/ {reserve}</color></size>";
+            if (_ammoText != null)
+            {
+                bool melee = _weapon != null && _weapon.Config != null && _weapon.Config.IsMelee;
+                _ammoText.text = melee ? "" : $"{magazine} <size=30><color=#9AA0A8>/ {reserve}</color></size>";
+            }
             RefreshWeaponName();
         }
 
@@ -180,7 +198,7 @@ namespace MyShooter.UI
             if (_weaponNameText == null) return;
             WeaponConfig cfg = _weapon != null ? _weapon.Config : null;
             if (cfg == null) { _weaponNameText.text = ""; return; }
-            string mode = cfg.FireMode == FireMode.Auto ? "AUTO" : "SEMI";
+            string mode = cfg.IsMelee ? "MELEE" : cfg.FireMode == FireMode.Auto ? "AUTO" : "SEMI";
             _weaponNameText.text = $"{cfg.DisplayName.ToUpperInvariant()}  <size=20><color=#9AA0A8>{mode}</color></size>";
         }
 
@@ -249,6 +267,18 @@ namespace MyShooter.UI
             BuildAmmo(root);
             BuildWeaponSlots(root);
             BuildGrenade(root);
+            BuildPrompt(root);
+        }
+
+        private void BuildPrompt(RectTransform parent)
+        {
+            _promptText = MakeText(parent, "LootPrompt", "", 34, TextAnchor.MiddleCenter, Color.white);
+            _promptText.fontStyle = FontStyle.Bold;
+            var rt = _promptText.rectTransform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, -120f);
+            rt.sizeDelta = new Vector2(900f, 44f);
+            _promptText.enabled = false;
         }
 
         private void BuildDamageFlash(RectTransform parent)

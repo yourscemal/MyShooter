@@ -10,6 +10,15 @@ namespace MyShooter.Weapons
         Auto,
     }
 
+    /// <summary>What kind of weapon this is — drives whether it shoots bullets or swings as a melee.</summary>
+    public enum WeaponClass
+    {
+        /// <summary>A firearm: consumes ammo, fires a hitscan bullet with a tracer, can reload and aim.</summary>
+        Ranged,
+        /// <summary>A melee (e.g. knife): no ammo, no tracer, a short-reach swing on a cooldown.</summary>
+        Melee,
+    }
+
     /// <summary>
     /// Data-driven definition of a weapon. All tunables live here as a <see cref="ScriptableObject"/>
     /// so designers can create and balance weapons without touching code, and so a single config can
@@ -21,6 +30,11 @@ namespace MyShooter.Weapons
     {
         [Header("Identity")]
         public string DisplayName = "Rifle";
+        [Tooltip("Ranged firearm vs. Melee. Melee weapons carry no ammo, fire no tracer, and swing at short reach.")]
+        public WeaponClass Class = WeaponClass.Ranged;
+
+        /// <summary>Convenience: true for melee weapons (knife). Drives ammo display, tracers, audio and pose.</summary>
+        public bool IsMelee => Class == WeaponClass.Melee;
 
         [Header("Firing")]
         public FireMode FireMode = FireMode.Auto;
@@ -62,6 +76,19 @@ namespace MyShooter.Weapons
         public float ModelScale = 1f;
         [Tooltip("Muzzle tip in the model's local space — origin for muzzle flash and tracers.")]
         public Vector3 MuzzleLocalPosition = new(0f, 0f, 0.5f);
+
+        // First-person mount: how a non-rigged weapon (anything other than the AR the arms are rigged for)
+        // is framed on the first-person arms. The AR ignores these (it shows its own rigged mesh).
+        [Header("First-Person Mounted Model")]
+        [Tooltip("Recenter the model's visual bounds onto the hand socket before applying the offset below, " +
+                 "so off-pivot meshes still land in view instead of hanging off-screen.")]
+        public bool FpRecenter = true;
+        [Tooltip("Uniform scale for the model in first person (0 = fall back to ModelScale).")]
+        public float FpModelScale = 0f;
+        [Tooltip("Local position offset (relative to the FP weapon socket) after recentering — fine-tunes the grip.")]
+        public Vector3 FpPositionOffset = Vector3.zero;
+        [Tooltip("Local euler rotation offset for the mounted first-person model.")]
+        public Vector3 FpEulerOffset = Vector3.zero;
 
         [Header("First-Person View Pose (local to camera)")]
         [Tooltip("Resting hip-fire position of the viewmodel relative to the camera.")]
