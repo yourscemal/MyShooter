@@ -240,6 +240,8 @@ MonoBehaviour:
     SceneName: Industrial
   - DisplayName: Battle Royale
     SceneName: BattleRoyale
+  - DisplayName: Free-For-All
+    SceneName: FreeForAll
   _modes:
   - Team Deathmatch
   - Battle Royale

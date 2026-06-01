@@ -356,36 +356,17 @@ namespace MyShooter.AI
 
         private void OnDied(DamageInfo info)
         {
+            // Stop acting/being targetable and play the rig's Death animation (AnyState -> Death on Dead).
+            _cc.enabled = false;
+            _target = null;
+            if (_anim != null) _anim.SetBool(DeadHash, true);
             SpawnDeathBurst(info.HitPoint != Vector3.zero ? info.HitPoint : transform.position + Vector3.up);
             StartCoroutine(_permadeath ? EliminateRoutine() : RespawnRoutine());
         }
 
-        /// <summary>Shared death collapse: freeze the live pose and topple the body to the ground.</summary>
-        private IEnumerator CollapseBody()
-        {
-            _cc.enabled = false;
-            _target = null;
-            if (_anim != null) _anim.enabled = false; // freeze the live pose so we can topple it
-
-            if (_modelRoot == null)
-                yield break;
-            Quaternion startRot = _modelRoot.localRotation;
-            Quaternion fallenRot = Quaternion.Euler(88f, 0f, UnityEngine.Random.Range(-12f, 12f)) * startRot;
-            float t = 0f;
-            while (t < 0.45f)
-            {
-                t += Time.deltaTime;
-                float k = t / 0.45f;
-                _modelRoot.localRotation = Quaternion.Slerp(startRot, fallenRot, k);
-                _modelRoot.localPosition = Vector3.Lerp(_modelLocalPos, _modelLocalPos + Vector3.down * 0.35f, k);
-                yield return null;
-            }
-        }
-
-        /// <summary>Battle-royale death: collapse, lie a moment, then remove — no respawn (eliminated).</summary>
+        /// <summary>Battle-royale death: play the death animation, lie a moment, then remove (no respawn).</summary>
         private IEnumerator EliminateRoutine()
         {
-            yield return CollapseBody();
             yield return new WaitForSeconds(3f);
             SetVisible(false);
             enabled = false; // stop acting; stays a dead (not-alive) combatant for the alive count
@@ -428,27 +409,18 @@ namespace MyShooter.AI
 
         private IEnumerator RespawnRoutine()
         {
-            // Visibly collapse so a kill reads clearly, then respawn at the spawn point after the delay.
-            yield return CollapseBody();
+            // The Death animation plays while we wait, then we respawn at the spawn point.
+            yield return new WaitForSeconds(_respawnDelay);
 
-            yield return new WaitForSeconds(Mathf.Max(0f, _respawnDelay - 0.45f));
-
-            // Respawn: stand the body back up at the spawn point and re-enable everything.
             transform.SetPositionAndRotation(_spawnPosition, _spawnRotation);
             _verticalVelocity = 0f;
-            if (_modelRoot != null)
-            {
-                _modelRoot.localRotation = Quaternion.identity;
-                _modelRoot.localPosition = _modelLocalPos;
-            }
             _cc.enabled = true;
-            if (_anim != null) _anim.enabled = true;
             _health.ResetHealth();
             SetVisible(true);
 
             if (_anim != null)
             {
-                _anim.SetBool(DeadHash, false);
+                _anim.SetBool(DeadHash, false); // Death -> Locomotion
                 _anim.SetFloat(SpeedHash, 0f);
                 _anim.SetFloat(MoveXHash, 0f);
                 _anim.SetFloat(MoveYHash, 0f);
