@@ -135,7 +135,10 @@ namespace MyShooter.Player
         {
             if (_loadout == null) return;
             MyShooter.Weapons.WeaponConfig cfg = _loadout.ActiveConfig;
-            bool useRigged = cfg == null || cfg == _riggedConfig;
+            // Use the pack's rigged weapon mesh only for the AR it was authored for AND only when that config
+            // opts in. A config with its own art (e.g. the MP7, UseRiggedFpArms=false) mounts its Model in the
+            // still-animated hands instead, so the realistic weapon shows in first person too.
+            bool useRigged = cfg == null || (cfg == _riggedConfig && cfg.UseRiggedFpArms);
 
             if (_riggedWeaponRenderers != null)
                 foreach (var r in _riggedWeaponRenderers)

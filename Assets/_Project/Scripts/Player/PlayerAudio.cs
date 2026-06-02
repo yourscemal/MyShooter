@@ -44,7 +44,7 @@ namespace MyShooter.Player
         private AudioSource _weaponSource;
         private AudioSource _bodySource;
 
-        private AudioClip _gunshot, _reload, _impact, _hurt, _meleeSwing;
+        private AudioClip _gunshot, _reload, _reloadEmpty, _impact, _hurt, _meleeSwing;
         private AudioClip[] _footsteps; // one per SurfaceType, indexed by (int)surface
         private float _stepDistance;
 
@@ -60,22 +60,31 @@ namespace MyShooter.Player
             _weaponSource = CreateSource();
             _bodySource = CreateSource();
 
-            // Use authored clips when assigned, otherwise generate the procedural ones (deterministic, no assets).
-            _gunshot = _gunshotClip != null ? _gunshotClip : ProceduralSfx.Gunshot();
-            _reload = _reloadClip != null ? _reloadClip : ProceduralSfx.Reload();
-            _impact = _impactClip != null ? _impactClip : ProceduralSfx.Impact();
-            _hurt = _hurtClip != null ? _hurtClip : ProceduralSfx.Hurt();
-            _meleeSwing = ProceduralSfx.MeleeSwing();
+            // Clip priority: per-component serialized override → shared authored SfxBank → procedural fallback.
+            // The bank (Resources/SfxBank) is the no-per-scene-wiring way to ship real clips; each clip that's
+            // still null anywhere down the chain keeps the deterministic synthesized sound (no assets required).
+            SfxBank bank = SfxBank.Active;
+            _gunshot = Pick(_gunshotClip, bank != null ? bank.Gunshot : null, ProceduralSfx.Gunshot());
+            _reload = Pick(_reloadClip, bank != null ? bank.Reload : null, ProceduralSfx.Reload());
+            _reloadEmpty = Pick(null, bank != null ? (bank.ReloadEmpty != null ? bank.ReloadEmpty : bank.Reload) : null, _reload);
+            _impact = Pick(_impactClip, bank != null ? bank.Impact : null, ProceduralSfx.Impact());
+            _hurt = Pick(_hurtClip, bank != null ? bank.Hurt : null, ProceduralSfx.Hurt());
+            _meleeSwing = Pick(null, bank != null ? bank.MeleeSwing : null, ProceduralSfx.MeleeSwing());
 
             // Pre-bake a footstep variant per surface so playback is allocation-free (authored clip wins if set).
             var surfaces = (SurfaceType[])System.Enum.GetValues(typeof(SurfaceType));
             _footsteps = new AudioClip[surfaces.Length];
             foreach (SurfaceType s in surfaces)
             {
-                AudioClip authored = _footstepClips != null && (int)s < _footstepClips.Length ? _footstepClips[(int)s] : null;
-                _footsteps[(int)s] = authored != null ? authored : ProceduralSfx.Footstep(s);
+                AudioClip serialized = _footstepClips != null && (int)s < _footstepClips.Length ? _footstepClips[(int)s] : null;
+                AudioClip banked = bank != null && bank.Footsteps != null && (int)s < bank.Footsteps.Length ? bank.Footsteps[(int)s] : null;
+                _footsteps[(int)s] = Pick(serialized, banked, ProceduralSfx.Footstep(s));
             }
         }
+
+        /// <summary>First non-null of (serialized override, authored bank clip, procedural fallback).</summary>
+        private static AudioClip Pick(AudioClip serialized, AudioClip banked, AudioClip procedural)
+            => serialized != null ? serialized : banked != null ? banked : procedural;
 
         /// <summary>Probes straight down for the surface under the player; defaults to concrete.</summary>
         private AudioClip CurrentFootstep()
@@ -128,7 +137,11 @@ namespace MyShooter.Player
             bool melee = _weapon != null && _weapon.Config != null && _weapon.Config.IsMelee;
             _weaponSource.PlayOneShot(melee ? _meleeSwing : _gunshot, _fireVolume);
         }
-        private void OnReloadStarted() => _weaponSource.PlayOneShot(_reload, _reloadVolume);
+        private void OnReloadStarted()
+        {
+            bool empty = _weapon != null && _weapon.Magazine <= 0;
+            _weaponSource.PlayOneShot(empty ? _reloadEmpty : _reload, _reloadVolume);
+        }
 
         private void OnHitRegistered(bool hitDamageable)
         {

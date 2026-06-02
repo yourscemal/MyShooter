@@ -253,9 +253,41 @@ object — the first pass at "maps", to be replaced by authored map art later.
 ### Phase 5 — Game modes & content
 - TDM / FFA / objective modes, maps, loadouts, progression, UI/menus.
 
-### Phase 6 — Mobile polish & shipping
-- Touch HUD tuning, performance budgets (URP Mobile renderer is already configured),
-  build pipelines for Android/iOS and desktop, settings (sensitivity, graphics, audio).
+### 🚧 Phase 6 — Mobile polish & shipping (in progress)
+- [x] **Build pipeline** — `GameBuilder` (`MyShooter.Editor`) drives reproducible standalone builds from the
+  `EditorBuildSettings` scene list into a git-ignored `Build/<platform>/`, with consistent product metadata.
+  Menu: **MyShooter ▸ Build ▸ macOS / Windows / Android / Open Build Folder**; also batch-mode callable
+  (`-executeMethod MyShooter.EditorTools.GameBuilder.BuildMacFromCommandLine`). Each target is guarded:
+  if the platform's build-support module isn't installed, it logs an actionable "install via Unity Hub"
+  error instead of throwing. **macOS** build verified; **Windows/Android/iOS** modules not yet installed.
+- [x] **Platform-aware quality defaults** — `GameSettings.EnsurePlatformDefaults` seeds first-launch
+  graphics/FPS to suit the device (mobile → Performance + 60 FPS for battery/thermal budget; desktop →
+  Max + 60 FPS), runs once so it never overrides an explicit user choice. Called from `ApplyAtStartup`.
+- [x] **Player Settings hygiene** — company `Shabinas`, landscape-locked orientation (all platforms),
+  Linear colour space (URP), windowed-fullscreen 1080p desktop default, run-in-background. Android
+  pre-configured (IL2CPP + ARM64, `com.shabinas.myshooter`, minSdk 24) so an APK build is one module away.
+- [x] **Windows build support installed** (Mono) via Unity Hub CLI — the running editor recognises
+  `StandaloneWindows64`; **MyShooter ▸ Build ▸ Windows** is now functional. Android/iOS modules still pending.
+- [ ] Remaining: touch HUD tuning, per-frame perf budgets / profiling pass, Android/iOS device
+  builds (need the build-support modules installed via Unity Hub), in-game settings for sensitivity curve.
+
+### 🚧 Asset integration (authored assets replacing placeholders)
+The project ships several licensed packs (DelthorGames MP7, Infima Low Poly Shooter Pack, Leartes NYCAlley,
+an industrial kit). Wiring follows the established **data-driven + code-resolved** patterns — no fragile
+per-scene serialized references (the player isn't a prefab).
+- [x] **Authored SFX** — `SfxBank` (SO in `Resources/SfxBank.asset`, `MyShooter.Audio`) holds real clips;
+  `PlayerAudio` resolves each sound **serialized-override → bank → procedural fallback**, and now plays a
+  distinct empty-reload clip. Wired the Infima recordings for gunshot / reload / reload-empty / impact /
+  explosion; hurt, melee and footsteps stay procedural (no better clips in the pack). This is the migration
+  path promised for decision 3 — one diffable asset, zero per-scene wiring.
+- [x] **MP7 weapon** — `WeaponConfig.Model` for the AR now points at the DelthorGames **MP7** (realistic PBR),
+  shown consistently in first-person (mounted in the animated Infima hands) **and** third-person / bots /
+  world pickups. Added `WeaponConfig.UseRiggedFpArms`: when false the FP rig mounts the config's own `Model`
+  instead of the pack's rigged AR mesh — so a weapon with its own art shows correctly in FP with no per-scene
+  edits. MP7 material emission calmed; scale/pose tuned on the single config asset (verified in Play).
+- [ ] Remaining: maps (replace code-built greybox with the kit geometry the way studios author modular
+  levels), build-size / texture-compression pass (the NYCAlley kit dominates the 819 MB macOS build),
+  character texturing (bots currently render as untextured white soldiers).
 
 ---
 

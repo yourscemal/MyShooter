@@ -20,6 +20,7 @@ namespace MyShooter.Core
         private const string ModeKey = "selection.mode";
         private const string QualityKey = "settings.graphicsQuality";
         private const string FpsKey = "settings.targetFps";
+        private const string PlatformDefaultsKey = "settings.platformDefaultsApplied";
 
         /// <summary>Selectable frame-rate caps. 0 = uncapped (the device decides).</summary>
         public static readonly int[] FpsOptions = { 30, 60, 120, 0 };
@@ -94,8 +95,34 @@ namespace MyShooter.Core
         /// <summary>Applies settings that must take effect at startup. Safe to call from any scene load.</summary>
         public static void ApplyAtStartup()
         {
+            EnsurePlatformDefaults();
             AudioListener.volume = MasterVolume;
             ApplyGraphics();
+        }
+
+        /// <summary>
+        /// On the very first launch, seeds graphics/frame-rate defaults to suit the platform: phones and
+        /// tablets boot to <c>Performance</c> + 60 FPS (battery/thermal budget), desktop boots to <c>Max</c>.
+        /// Runs once — afterwards the player's explicit choices win, so this never fights a user setting.
+        /// </summary>
+        public static void EnsurePlatformDefaults()
+        {
+            if (PlayerPrefs.GetInt(PlatformDefaultsKey, 0) != 0)
+                return;
+
+            if (Application.isMobilePlatform)
+            {
+                GraphicsQuality = 0;        // Performance
+                FpsIndex = 1;               // 60 FPS
+            }
+            else
+            {
+                GraphicsQuality = GraphicsLabels.Length - 1; // Max
+                FpsIndex = 1;                                // 60 FPS
+            }
+
+            PlayerPrefs.SetInt(PlatformDefaultsKey, 1);
+            PlayerPrefs.Save();
         }
 
         /// <summary>

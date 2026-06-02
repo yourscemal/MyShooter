@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 999e53126b18448fa9671cb36c13768b, type: 3}
+  m_Name: SfxBank
+  m_EditorClassIdentifier: MyShooter.Audio::MyShooter.Audio.SfxBank
+  Gunshot: {fileID: 8300000, guid: 9e9480b4d07646942b555fd43f2a0f71, type: 3}
+  Reload: {fileID: 8300000, guid: 778c7be53403f9e45804f5a61a13a3e6, type: 3}
+  ReloadEmpty: {fileID: 8300000, guid: 1fe5c2e1733f354428fe88c1a7cbafe4, type: 3}
+  Impact: {fileID: 8300000, guid: 172f576bc4226094180d5993f9325d57, type: 3}
+  Hurt: {fileID: 0}
+  MeleeSwing: {fileID: 0}
+  Explosion: {fileID: 8300000, guid: fac766d719e16e847b956d1433580c9d, type: 3}
+  Footsteps: []

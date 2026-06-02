@@ -82,6 +82,10 @@ namespace MyShooter.Weapons
         // First-person mount: how a non-rigged weapon (anything other than the AR the arms are rigged for)
         // is framed on the first-person arms. The AR ignores these (it shows its own rigged mesh).
         [Header("First-Person Mounted Model")]
+        [Tooltip("If true, the first-person rig shows its own authored rigged weapon mesh for this config. " +
+                 "If false, the rig instead mounts this config's Model in the (still animated) hands — used " +
+                 "when the weapon has its own art (e.g. the MP7) rather than the pack's rigged AR mesh.")]
+        public bool UseRiggedFpArms = true;
         [Tooltip("Recenter the model's visual bounds onto the hand socket before applying the offset below, " +
                  "so off-pivot meshes still land in view instead of hanging off-screen.")]
         public bool FpRecenter = true;

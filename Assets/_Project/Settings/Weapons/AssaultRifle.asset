@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: AssaultRifle
   m_EditorClassIdentifier: 
   DisplayName: Assault Rifle
+  Class: 0
   Rarity: 2
   FireMode: 1
   Damage: 24
@@ -31,11 +32,16 @@ MonoBehaviour:
   RecoilVertical: 0.9
   RecoilHorizontal: 0.28
   RecoilRecoverySpeed: 11
-  Model: {fileID: 100006, guid: bfda376b0f658a748870ea8f7c2c7c03, type: 3}
+  Model: {fileID: 5613363016151971714, guid: a59b0609ea2fa5f44823a30f5c7ce800, type: 3}
   GripPositionOffset: {x: 0, y: 0, z: 0}
   GripEulerOffset: {x: 0, y: 0, z: 0}
-  ModelScale: 1
-  MuzzleLocalPosition: {x: 0, y: 0, z: 0.5}
+  ModelScale: 0.045
+  MuzzleLocalPosition: {x: 0, y: 0.02, z: 0.3}
+  UseRiggedFpArms: 0
+  FpRecenter: 1
+  FpModelScale: 0.03
+  FpPositionOffset: {x: 0, y: 0.06, z: 0.06}
+  FpEulerOffset: {x: 0, y: -8, z: 0}
   HipLocalPosition: {x: 0.18, y: -0.18, z: 0.34}
   HipLocalEuler: {x: 0, y: 0, z: 0}
   AdsLocalPosition: {x: 0, y: -0.06, z: 0.28}
