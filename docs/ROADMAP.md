@@ -209,6 +209,10 @@ migrate later — the call sites don't change when authored assets replace the g
   attrits gradually (verified: 25 → 24 @12s → 7 @32s with the circle tightening) into a real endgame with
   placement (#N of 25) + spectate. War FX bullet impacts (via `VfxBank`) and real Komposite gunfire (via
   `SfxBank`) land on every shot.
+- [x] **Match-over screen (no auto-restart)** — battle royale used to reload the scene on a timer. Now
+  `Phase.Over` just holds, and `BattleRoyaleHUD` shows a choice screen under the VICTORY/placement banner with
+  **PLAY AGAIN** (reload scene) and **QUIT TO MENU** (load MainMenu) buttons, freeing the cursor (and creating
+  an Input-System `EventSystem` if the scene lacks one). Verified: Quit returns to MainMenu.
 - [ ] Next BR-feel items: cinematic post-processing in all gameplay scenes (currently Alley-only), Exo Gray
   textured soldiers for bots, kill feed + hitmarkers + damage numbers, drop-zone/map readability from altitude.
 
@@ -315,9 +319,19 @@ per-scene serialized references (the player isn't a prefab).
   gaps, a higher base jump, and code-side mantle minimums (ledge-grab now reaches ~2.3 m) so traversal works in
   every scene without resaving the per-scene player. New fields take code defaults; existing serialized values
   are floored in code.
-- [ ] Remaining polish (requested): more **combat juice** (impact sparks, bullet decals, hitmarker / damage
-  numbers / kill confirm), **UI/HUD** (killfeed, damage-direction indicator, prompts), **world/atmosphere**
-  (post-processing in every gameplay scene, ambient, lighting/grade).
+- [x] **Support-hand IK (frame-perfect grip)** — `Unity.Animation.Rigging` Two-Bone IK on the left arm
+  (`upperarm_l → lowerarm_l → hand_l`) welds the support hand to the held weapon's foregrip. Only the left
+  arm is IK'd — the gun is parented to the right hand, so IK-ing the right would feed back. The foregrip
+  point is data-driven (`WeaponConfig.LeftHandGripLocal` + `UseLeftHandIK`); the persistent IK target is
+  reparented onto each mounted model (survives weapon swaps), weight 0 for melee/none. The foregrip is
+  computed in the model's **local-bounds space** (world-AABB corners → local), so it's identical whether the
+  weapon is equipped at spawn or **picked up mid-match** — an earlier world-space calc baked a wrong spot on
+  pickup because the viewmodel hadn't been positioned that frame. Verified hip, ADS, and the pickup path:
+  hand→target distance 0 and the hand sits on the handguard. `MyShooter.Player.asmdef` refs `Unity.Animation.Rigging`.
+- [ ] Remaining polish (requested): more **combat juice** (bullet decals, hitmarker / damage numbers / kill
+  confirm), **UI/HUD** (killfeed, damage-direction indicator, prompts), **world/atmosphere** (post-processing
+  in every gameplay scene, ambient, lighting/grade). Optional: a right-hand IK + per-frame target update if a
+  future weapon isn't parented to the hand.
 
 ---
 

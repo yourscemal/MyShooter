@@ -37,6 +37,11 @@ namespace MyShooter.Player
             var cc = GetComponent<CharacterController>(); if (cc != null) cc.enabled = false;
             var vm = GetComponentInChildren<FpViewmodel>(); if (vm != null) vm.enabled = false;
 
+            // Disabling the FPS controller above ran its OnDisable, which calls _input.Disable() — that kills
+            // the whole input map, so Escape (pause/quit) and Fire (cycle spectate target) stop responding.
+            // Re-enable it so the eliminated player can still open the menu and switch who they're watching.
+            if (_input != null) _input.Enable();
+
             _active = true;
             PickNext();
         }

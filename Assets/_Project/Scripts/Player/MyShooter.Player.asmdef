@@ -6,7 +6,8 @@
         "MyShooter.Input",
         "MyShooter.Combat",
         "MyShooter.Weapons",
-        "MyShooter.Audio"
+        "MyShooter.Audio",
+        "Unity.Animation.Rigging"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

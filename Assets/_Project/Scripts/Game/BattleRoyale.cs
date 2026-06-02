@@ -174,10 +174,7 @@ namespace MyShooter.Game
                     break;
 
                 case Phase.Over:
-                    _phaseTimer -= Time.deltaTime;
-                    RestartCountdown?.Invoke(Mathf.Max(0f, _phaseTimer));
-                    if (_phaseTimer <= 0f)
-                        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+                    // Match is over — the HUD shows a Play Again / Quit-to-Menu end screen. No auto-restart.
                     break;
             }
         }

@@ -42,6 +42,8 @@ MonoBehaviour:
   FpModelScale: 0.027
   FpPositionOffset: {x: 0, y: 0.06, z: 0.06}
   FpEulerOffset: {x: 0, y: -8, z: 0}
+  UseLeftHandIK: 1
+  LeftHandGripLocal: {x: 0, y: -0.6, z: 1.2}
   HipLocalPosition: {x: 0.18, y: -0.18, z: 0.34}
   HipLocalEuler: {x: 0, y: 0, z: 0}
   AdsLocalPosition: {x: 0, y: -0.06, z: 0.28}

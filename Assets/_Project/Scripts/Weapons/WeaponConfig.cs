@@ -96,6 +96,15 @@ namespace MyShooter.Weapons
         [Tooltip("Local euler rotation offset for the mounted first-person model.")]
         public Vector3 FpEulerOffset = Vector3.zero;
 
+        [Header("First-Person Hand IK")]
+        [Tooltip("Weld the support (left) hand to this weapon's foregrip via Animation Rigging, so the hand " +
+                 "tracks the gun frame-perfectly instead of floating in the rig's authored AR pose.")]
+        public bool UseLeftHandIK = true;
+        [Tooltip("Foregrip point for the left hand, as an offset from the model's mesh-bounds centre in the " +
+                 "model's LOCAL units (z = toward the muzzle, y = up, x = right). Stable across spawn/pickup. " +
+                 "Tune until the support hand sits on the handguard.")]
+        public Vector3 LeftHandGripLocal = new(0f, -0.3f, 2.3f);
+
         [Header("First-Person View Pose (local to camera)")]
         [Tooltip("Resting hip-fire position of the viewmodel relative to the camera.")]
         public Vector3 HipLocalPosition = new(0.18f, -0.18f, 0.34f);

@@ -1,6 +1,7 @@
 using MyShooter.GameInput;
 using MyShooter.Weapons;
 using UnityEngine;
+using UnityEngine.Animations.Rigging;
 
 namespace MyShooter.Player
 {
@@ -88,6 +89,12 @@ namespace MyShooter.Player
         private Coroutine _flashRoutine;
         private bool _hidden;
 
+        // Support-hand (left) IK: welds the left hand to the held weapon's foregrip so it tracks the gun
+        // frame-perfectly instead of floating in the rig's authored AR pose. The right hand holds the gun
+        // (the model is parented to it), so only the left arm needs IK — IK-ing the right would feed back.
+        private TwoBoneIKConstraint _leftIK;
+        private Transform _leftIKTarget;
+
         /// <summary>
         /// Hides/shows the whole first-person viewmodel (arms + weapon). Used during the skydive drop, where
         /// the AR-rigged arms would otherwise read as "holding a gun" while parachuting — there's no parachute
@@ -126,7 +133,80 @@ namespace MyShooter.Player
                 _layerActions = _armsAnimator.GetLayerIndex("Layer Actions");
                 _armsAnimator.SetBool(HolsteredHash, false);
             }
+            SetupHandIK();
             RefreshWeaponVisual();
+        }
+
+        /// <summary>
+        /// Centre of the held model's mesh bounds expressed in the model's OWN local space — stable no matter
+        /// where the model currently sits in the world. World-AABB corners are converted back to local, which
+        /// cancels the world transform, so the grip is identical whether the weapon was equipped at spawn or
+        /// picked up mid-match (the previous world-space calc baked a wrong spot before the viewmodel settled).
+        /// </summary>
+        private static Vector3 LocalBoundsCenter(GameObject model)
+        {
+            var rends = model.GetComponentsInChildren<Renderer>(true);
+            Transform m = model.transform;
+            bool has = false; Bounds lb = new Bounds();
+            foreach (var r in rends)
+            {
+                Bounds wb = r.bounds; Vector3 c = wb.center, e = wb.extents;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = c + new Vector3((i & 1) == 0 ? -e.x : e.x, (i & 2) == 0 ? -e.y : e.y, (i & 4) == 0 ? -e.z : e.z);
+                    Vector3 lp = m.InverseTransformPoint(corner);
+                    if (!has) { lb = new Bounds(lp, Vector3.zero); has = true; } else lb.Encapsulate(lp);
+                }
+            }
+            return has ? lb.center : Vector3.zero;
+        }
+
+        /// <summary>Bone lookup by exact name within the arms rig.</summary>
+        private Transform FindBone(string boneName)
+        {
+            if (_armsAnimator == null) return null;
+            foreach (var t in _armsAnimator.GetComponentsInChildren<Transform>(true))
+                if (t.name == boneName) return t;
+            return null;
+        }
+
+        /// <summary>
+        /// Builds a runtime Animation-Rigging Two-Bone IK on the left arm (upperarm_l → lowerarm_l → hand_l)
+        /// driving the hand to a target placed on the held weapon's foregrip. Off (weight 0) until a gun with
+        /// <see cref="WeaponConfig.UseLeftHandIK"/> is mounted; <see cref="RefreshWeaponVisual"/> toggles it.
+        /// </summary>
+        private void SetupHandIK()
+        {
+            if (_armsAnimator == null || _leftIK != null) return;
+            Transform root = FindBone("upperarm_l"), mid = FindBone("lowerarm_l"), tip = FindBone("hand_l");
+            if (root == null || mid == null || tip == null) return; // rig without expected bones — skip IK
+
+            _leftIKTarget = new GameObject("LeftHandIKTarget").transform;
+            _leftIKTarget.SetParent(transform, false);
+
+            var rigGo = new GameObject("FP_Rig");
+            rigGo.transform.SetParent(_armsAnimator.transform, false);
+            var rig = rigGo.AddComponent<Rig>();
+
+            var ikGo = new GameObject("LeftHandIK");
+            ikGo.transform.SetParent(rigGo.transform, false);
+            _leftIK = ikGo.AddComponent<TwoBoneIKConstraint>();
+            var d = _leftIK.data;
+            d.root = root; d.mid = mid; d.tip = tip;
+            d.target = _leftIKTarget;
+            d.hint = mid;                       // keep a natural elbow bend
+            d.targetPositionWeight = 1f;
+            d.targetRotationWeight = 0f;        // move the hand to the grip but keep its animated orientation
+            d.hintWeight = 0.5f;
+            d.maintainTargetPositionOffset = false;
+            d.maintainTargetRotationOffset = false;
+            _leftIK.data = d;
+            _leftIK.weight = 0f;                // enabled per-weapon in RefreshWeaponVisual
+
+            var rb = _armsAnimator.GetComponent<RigBuilder>();
+            if (rb == null) rb = _armsAnimator.gameObject.AddComponent<RigBuilder>();
+            rb.layers.Add(new RigLayer(rig, true));
+            rb.Build();
         }
 
         private void OnEnable()
@@ -183,6 +263,8 @@ namespace MyShooter.Player
                 foreach (var r in _riggedWeaponRenderers)
                     if (r != null) r.enabled = useRigged && !_hidden;
 
+            // Detach the persistent IK target before destroying the old model so it survives the weapon swap.
+            if (_leftIKTarget != null) _leftIKTarget.SetParent(transform, false);
             if (_mountedModel != null) { Destroy(_mountedModel); _mountedModel = null; }
             _muzzleFlash = null;
             _muzzleLight = null;
@@ -190,6 +272,7 @@ namespace MyShooter.Player
             // Nothing to mount (no weapon, or the rigged mesh is showing its own): respect hidden + bail.
             if (useRigged || cfg == null)
             {
+                if (_leftIK != null) _leftIK.weight = 0f;
                 if (_hidden) HideRenderers();
                 return;
             }
@@ -227,6 +310,19 @@ namespace MyShooter.Player
             // Muzzle flash for the mounted gun (parented to the model so it tracks the barrel). Melee gets none.
             if (!cfg.IsMelee && cfg.Model != null)
                 BuildMuzzleFlash(_mountedModel, layer);
+
+            // Weld the support (left) hand to this weapon's foregrip via Two-Bone IK so it tracks the gun.
+            if (_leftIK != null)
+            {
+                bool useIK = !cfg.IsMelee && cfg.Model != null && cfg.UseLeftHandIK;
+                if (useIK)
+                {
+                    _leftIKTarget.SetParent(_mountedModel.transform, false);
+                    _leftIKTarget.localPosition = LocalBoundsCenter(_mountedModel) + cfg.LeftHandGripLocal;
+                    _leftIKTarget.localRotation = Quaternion.identity;
+                }
+                _leftIK.weight = useIK ? 1f : 0f;
+            }
 
             if (_hidden) HideRenderers();
         }

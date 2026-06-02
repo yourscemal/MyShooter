@@ -25,6 +25,7 @@ namespace MyShooter.UI
         private Text _warnText;
         private Image _stormEdge;
         private bool _outside;
+        private GameObject _endScreen;
 
         private void Awake()
         {
@@ -138,14 +139,66 @@ namespace MyShooter.UI
                 : $"MATCH OVER\n<size=64><color=#FFB000>#{(place > 0 ? place : 1)}</color> <color=#9AA0A8>of {total}</color></size>";
             _centerText.color = won ? Accent : Warn;
             if (_warnText != null) _warnText.enabled = false;
+            if (_footerText != null) _footerText.enabled = false; // no auto-restart countdown
             _outside = false;
+
+            BuildEndScreen();
+            // Free the cursor so the player can click Play Again / Quit.
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
         }
 
-        private void OnRestart(float seconds)
+        private void OnRestart(float seconds) { /* auto-restart removed — see the end-screen buttons */ }
+
+        /// <summary>Builds (once) the match-over choice screen: Play Again (reload this scene) / Quit to Menu.</summary>
+        private void BuildEndScreen()
         {
-            if (_footerText == null) return;
-            _footerText.enabled = true;
-            _footerText.text = $"Next match in {Mathf.CeilToInt(seconds)}...";
+            if (_endScreen != null) { _endScreen.SetActive(true); return; }
+
+            // Gameplay scenes may not ship an EventSystem; create an Input-System one so the buttons click.
+            if (FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
+                new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem),
+                    typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
+
+            Transform canvas = _centerText.canvas.transform;
+            _endScreen = new GameObject("EndScreen", typeof(RectTransform));
+            var rt = (RectTransform)_endScreen.transform;
+            rt.SetParent(canvas, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, -130f);
+
+            MakeButton(rt, "PLAY AGAIN", new Vector2(-115f, 0f), Accent,
+                () => UnityEngine.SceneManagement.SceneManager.LoadScene(
+                          UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex));
+            MakeButton(rt, "QUIT TO MENU", new Vector2(115f, 0f), Warn,
+                () => UnityEngine.SceneManagement.SceneManager.LoadScene(0)); // MainMenu = build index 0
+        }
+
+        private void MakeButton(Transform parent, string label, Vector2 pos, Color tint, UnityEngine.Events.UnityAction onClick)
+        {
+            var go = new GameObject(label, typeof(RectTransform), typeof(Image), typeof(Button));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(parent, false);
+            rt.sizeDelta = new Vector2(210f, 58f);
+            rt.anchoredPosition = pos;
+            var img = go.GetComponent<Image>();
+            img.color = new Color(0.08f, 0.1f, 0.14f, 0.95f);
+            var btn = go.GetComponent<Button>();
+            btn.targetGraphic = img;
+            var colors = btn.colors;
+            colors.highlightedColor = new Color(0.18f, 0.28f, 0.4f);
+            colors.pressedColor = new Color(0.3f, 0.4f, 0.55f);
+            btn.colors = colors;
+            btn.onClick.AddListener(onClick);
+
+            var txtGo = new GameObject("Text", typeof(RectTransform), typeof(Text));
+            var trt = (RectTransform)txtGo.transform;
+            trt.SetParent(rt, false);
+            trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
+            trt.offsetMin = Vector2.zero; trt.offsetMax = Vector2.zero;
+            var txt = txtGo.GetComponent<Text>();
+            txt.font = _font; txt.text = label; txt.alignment = TextAnchor.MiddleCenter;
+            txt.color = tint; txt.fontSize = 22; txt.fontStyle = FontStyle.Bold;
         }
 
         // ---- construction ----------------------------------------------------------------
