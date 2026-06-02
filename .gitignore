@@ -51,6 +51,7 @@ ExportedObj/
 *.csproj
 *.unityproj
 *.sln
+*.slnx
 *.suo
 *.tmp
 *.user
@@ -115,6 +116,12 @@ InitTestScene*.unity*
 /[Aa]ssets/RPG_FPS_game_assets_industrial.meta
 /[Aa]ssets/DelthorGames/
 /[Aa]ssets/DelthorGames.meta
+/[Aa]ssets/JMO?Assets/
+/[Aa]ssets/JMO?Assets.meta
+/[Aa]ssets/Weapons?of?Choice?FREE?-?Komposite?Sound/
+/[Aa]ssets/Weapons?of?Choice?FREE?-?Komposite?Sound.meta
+/[Aa]ssets/Plugins/Demigiant/
+/[Aa]ssets/Plugins/Demigiant.meta
 
 # --- Project-specific ---
 

@@ -97,6 +97,11 @@ namespace MyShooter.Game
 
             UpdateWall();
 
+            // Publish the safe circle so bots (AI, foundation-level) can rotate to safety — no AI→Game dep.
+            MatchState.StormActive = true;
+            MatchState.SafeZoneCenter = Center;
+            MatchState.SafeZoneRadius = CurrentRadius;
+
             _tickTimer -= Time.deltaTime;
             if (_tickTimer <= 0f)
             {
@@ -119,6 +124,8 @@ namespace MyShooter.Game
                     c.Damageable.TakeDamage(new DamageInfo(DamagePerTick, c.transform.position, Vector3.up, Vector3.zero, gameObject));
             }
         }
+
+        private void OnDisable() => MatchState.StormActive = false; // storm gone (scene unload / match end)
 
         private void BuildWall() => _wall = BuildWallObject("ZoneWall", _wallColor);
 

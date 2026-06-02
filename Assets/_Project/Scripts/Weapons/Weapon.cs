@@ -75,6 +75,9 @@ namespace MyShooter.Weapons
         private ObjectPool<Transform> _impactPool;
         private Material _tracerMaterial;
         private Material _impactMaterial;
+        private GameObject _impactPrefab;            // authored impact VFX (War FX) from the VfxBank, if any
+        private float _impactLifetime = 1.5f;
+        private ObjectPool<GameObject> _impactFxPool; // pool for the authored impact prefab
 
         private void Awake()
         {
@@ -93,6 +96,18 @@ namespace MyShooter.Weapons
             _impactPool = new ObjectPool<Transform>(
                 CreateImpact, t => t.gameObject.SetActive(true), t => t.gameObject.SetActive(false),
                 t => { if (t != null) Destroy(t.gameObject); }, false, 8, 32);
+
+            // Prefer an authored impact effect (War FX via the VfxBank) over the primitive quad; pooled so
+            // there's no per-shot allocation. Falls back to the primitive when no bank/prefab is present.
+            VfxBank vfx = VfxBank.Active;
+            if (vfx != null && vfx.BulletImpact != null)
+            {
+                _impactPrefab = vfx.BulletImpact;
+                _impactLifetime = vfx.ImpactLifetime;
+                _impactFxPool = new ObjectPool<GameObject>(
+                    () => Instantiate(_impactPrefab), g => g.SetActive(true), g => g.SetActive(false),
+                    g => { if (g != null) Destroy(g); }, false, 8, 32);
+            }
         }
 
         private void Start() => AmmoChanged?.Invoke(Magazine, Reserve);
@@ -278,9 +293,25 @@ namespace MyShooter.Weapons
 
         private void SpawnImpact(Vector3 point, Vector3 normal)
         {
+            if (_impactFxPool != null)
+            {
+                GameObject fx = _impactFxPool.Get();
+                fx.transform.SetPositionAndRotation(point + normal * 0.02f, Quaternion.LookRotation(normal));
+                foreach (var ps in fx.GetComponentsInChildren<ParticleSystem>(true)) { ps.Clear(); ps.Play(); }
+                StartCoroutine(ReleaseFxAfter(fx, _impactLifetime));
+                return;
+            }
+
             Transform t = _impactPool.Get();
             t.SetPositionAndRotation(point + normal * 0.01f, Quaternion.LookRotation(-normal));
             StartCoroutine(ReleaseAfter(t, 1.5f));
+        }
+
+        private IEnumerator ReleaseFxAfter(GameObject go, float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            if (go != null && _impactFxPool != null)
+                _impactFxPool.Release(go);
         }
 
         private IEnumerator ReleaseAfter(LineRenderer lr, float seconds)

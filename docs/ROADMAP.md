@@ -200,6 +200,18 @@ migrate later — the call sites don't change when authored assets replace the g
 - ⚠️ **Verification pending:** the editor restarted mid-implementation (dropping the MCP bridge) before these
   changes were recompiled — needs a compile-check + playtest once the editor/bridge is back.
 
+### 🚧 Battle-royale "feels like a real BR" pass
+- [x] **Bots survive the storm + funnel into fights** — the single biggest fun fix. Previously bots had no
+  storm awareness and idled when no target was in range (45 m), so a shrinking circle wiped the whole lobby
+  in ~15 s → instant default victory. Now the storm publishes its safe circle to `MatchState`
+  (`StormActive`/`SafeZoneCenter`/`SafeZoneRadius`, reset on play start; AI reads it with no AI→Game dep) and
+  `EnemyBot` **sprints to the centre when caught outside** and **drifts inward when idle**, so the match
+  attrits gradually (verified: 25 → 24 @12s → 7 @32s with the circle tightening) into a real endgame with
+  placement (#N of 25) + spectate. War FX bullet impacts (via `VfxBank`) and real Komposite gunfire (via
+  `SfxBank`) land on every shot.
+- [ ] Next BR-feel items: cinematic post-processing in all gameplay scenes (currently Alley-only), Exo Gray
+  textured soldiers for bots, kill feed + hitmarkers + damage numbers, drop-zone/map readability from altitude.
+
 ### ✅ Combat/UX systems pass (landed alongside Phase 3)
 - [x] **Knife is a real melee** — `WeaponConfig.Class` (Ranged/Melee); melee carries no ammo, fires no
   tracer, swings at short reach on a cooldown (sphere-cast), plays a swish + procedural stab (no gunshot),
@@ -285,9 +297,27 @@ per-scene serialized references (the player isn't a prefab).
   world pickups. Added `WeaponConfig.UseRiggedFpArms`: when false the FP rig mounts the config's own `Model`
   instead of the pack's rigged AR mesh — so a weapon with its own art shows correctly in FP with no per-scene
   edits. MP7 material emission calmed; scale/pose tuned on the single config asset (verified in Play).
-- [ ] Remaining: maps (replace code-built greybox with the kit geometry the way studios author modular
-  levels), build-size / texture-compression pass (the NYCAlley kit dominates the 819 MB macOS build),
-  character texturing (bots currently render as untextured white soldiers).
+- [x] **MP7 shows everywhere** — `FpViewmodel` now falls back to the weapon's own `Config` when the loadout
+  isn't slot-seeded (test scenes), so the real MP7 mounts in FP universally (previously such scenes showed the
+  rigged Infima AR). Added a **FP muzzle flash** (combat juice) on the mounted gun.
+- [x] **Bots no longer white** — Eve/`SpacePirate_M` (no skin texture on disk) given an olive-drab tactical
+  colour via the shared material, so every bot + the 3rd-person body reads as a soldier.
+- [ ] Remaining: maps (kit geometry vs greybox), build-size / texture-compression pass (NYCAlley dominates the
+  819 MB build), a *detailed* soldier skin (needs a download — the Mixamo rig shipped textureless).
+
+### 🚧 Feel, sync & traversal fixes
+- [x] **First-person weapon sync** — a mounted (non-rigged) weapon like the MP7 has no animator, so `FpViewmodel`
+  now poses it procedurally: a decaying fire kick, eased aim-in, reload dip, and an airborne low-ready — keeping
+  the on-screen gun in sync with firing / ADS / reload / jumping (fixes the "static, unsynced gun" feel).
+- [x] **No gun pose for melee / falling** — the FP arms relax out of the aim pose for melee and while airborne
+  (you can't ADS a knife, and the weapon drops to low-ready in the air).
+- [x] **Rooftop parkour** — `FirstPersonController` gains an **air-jump (double-jump)** for height + crossing
+  gaps, a higher base jump, and code-side mantle minimums (ledge-grab now reaches ~2.3 m) so traversal works in
+  every scene without resaving the per-scene player. New fields take code defaults; existing serialized values
+  are floored in code.
+- [ ] Remaining polish (requested): more **combat juice** (impact sparks, bullet decals, hitmarker / damage
+  numbers / kill confirm), **UI/HUD** (killfeed, damage-direction indicator, prompts), **world/atmosphere**
+  (post-processing in every gameplay scene, ambient, lighting/grade).
 
 ---
 

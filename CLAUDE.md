@@ -48,6 +48,26 @@ multiplayer FPS built in Unity 6.
 - GUIDs in `.meta` files are identity. Never duplicate a GUID across two assets; never change an
   existing asset's GUID (it breaks every reference to it).
 
+### Asset Integration — authored content (always active)
+
+- The project **bootstrapped** with code-built greybox + procedural content (runtime arena, synthesized
+  SFX, primitive viewmodel) because it was first authored without an interactive editor. That constraint
+  is gone: the live editor and the licensed packs under `Assets/` are the **production** path now. For new
+  content, prefer **authored assets** over procedural/greybox — the code-built versions are fallbacks to be
+  replaced, not the goal. Keep the procedural code working as a zero-asset fallback (`ProceduralSfx`,
+  `ArenaBuilder`) so the project still runs with nothing imported.
+- Wire authored assets **data-drivenly and code-resolved**, never through per-scene serialized references
+  on the player (it is **not a prefab** — those refs break silently). Established patterns: a weapon's art
+  and feel live on its `WeaponConfig` (`Model`, FP pose offsets, `UseRiggedFpArms`); authored SFX live in one
+  `Resources/SfxBank` that `PlayerAudio` reads with a per-clip procedural fallback. Add new authored content
+  the same way (one diffable asset, resolved in code).
+- On import, match what shipped games do: convert pack materials to **URP** (Built-in/HDRP materials render
+  wrong — flat/over-bright); set sane **texture compression and max-size budgets** (the mobile target is
+  tight and the uncompressed NYCAlley kit alone bloats the build); **retarget** humanoid animations to the
+  shared rig (Generic → Humanoid, copy the avatar) so one controller drives all characters; and give every
+  weapon its own first-person viewmodel data via `WeaponConfig` so the FP rig shows the correct gun. Tune
+  visual fit (scale/offset/pose) on the **config asset**, not in scenes.
+
 ### Git Workflow (always active)
 
 - **Never** automatically commit or push on my behalf. Always leave staging, committing, and pushing

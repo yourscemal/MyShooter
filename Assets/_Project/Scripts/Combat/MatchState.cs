@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace MyShooter.Combat
 {
     /// <summary>
@@ -18,5 +20,31 @@ namespace MyShooter.Combat
 
         /// <summary>True while the in-game pause menu is open (gameplay look/fire is suppressed).</summary>
         public static bool Paused = false;
+
+        // --- Battle-royale safe zone (published by the storm so AI can rotate to safety without an AI→Game
+        // dependency). The player isn't a prefab and AI is foundation-level, so this static is the clean bus. ---
+
+        /// <summary>True when a battle-royale storm is active (the safe-zone fields below are meaningful).</summary>
+        public static bool StormActive = false;
+        /// <summary>Centre of the current safe circle (XZ).</summary>
+        public static Vector3 SafeZoneCenter = Vector3.zero;
+        /// <summary>Radius of the current safe circle.</summary>
+        public static float SafeZoneRadius = 0f;
+
+        /// <summary>Horizontal distance from <paramref name="pos"/> to the safe-zone centre.</summary>
+        public static float DistanceToZoneCenter(Vector3 pos)
+        {
+            float dx = pos.x - SafeZoneCenter.x, dz = pos.z - SafeZoneCenter.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>True if <paramref name="pos"/> is outside the safe circle by more than <paramref name="margin"/>.</summary>
+        public static bool IsOutsideSafeZone(Vector3 pos, float margin = 0f) =>
+            StormActive && DistanceToZoneCenter(pos) > SafeZoneRadius - margin;
+
+        // Statics persist across play sessions when domain reload is disabled — clear the storm flag on every
+        // play start so non-battle-royale scenes don't inherit a stale safe zone from a previous BR match.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetTransientState() => StormActive = false;
     }
 }

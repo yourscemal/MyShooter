@@ -75,6 +75,40 @@ namespace MyShooter.Player
         private Vector3 _mountedBaseLocalPos;
         private Quaternion _mountedBaseLocalRot;
 
+        // Procedural pose state for a mounted (non-rigged) weapon — it has no animator, so we move it in
+        // code to stay synced with firing / reloading / aiming / being airborne (fixes the "static gun" feel).
+        private float _mountKick;    // 0..1 recoil impulse, decays each frame
+        private float _mountAds;     // 0..1 eased aim-in
+        private float _mountReload;  // 0..1 eased reload dip
+        private float _mountAir;     // 0..1 eased airborne lower
+        private bool _meleeStabbing; // true while a stab coroutine owns the mounted transform
+
+        private Transform _muzzleFlash;
+        private Light _muzzleLight;
+        private Coroutine _flashRoutine;
+        private bool _hidden;
+
+        /// <summary>
+        /// Hides/shows the whole first-person viewmodel (arms + weapon). Used during the skydive drop, where
+        /// the AR-rigged arms would otherwise read as "holding a gun" while parachuting — there's no parachute
+        /// pose on this rig, so the wrong pose is hidden rather than shown.
+        /// </summary>
+        public void SetHidden(bool hidden)
+        {
+            _hidden = hidden;
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+                r.enabled = !hidden;
+            // Rebuild the correct held visual when un-hiding (e.g. after the skydive) so we don't show a stale
+            // weapon (or the rigged AR) until the next weapon switch.
+            if (!hidden) RefreshWeaponVisual();
+        }
+
+        private void HideRenderers()
+        {
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+                r.enabled = false;
+        }
+
         private void Awake()
         {
             if (_controller == null) _controller = GetComponentInParent<FirstPersonController>();
@@ -133,19 +167,32 @@ namespace MyShooter.Player
         /// </summary>
         private void RefreshWeaponVisual()
         {
-            if (_loadout == null) return;
-            MyShooter.Weapons.WeaponConfig cfg = _loadout.ActiveConfig;
-            // Use the pack's rigged weapon mesh only for the AR it was authored for AND only when that config
-            // opts in. A config with its own art (e.g. the MP7, UseRiggedFpArms=false) mounts its Model in the
-            // still-animated hands instead, so the realistic weapon shows in first person too.
-            bool useRigged = cfg == null || (cfg == _riggedConfig && cfg.UseRiggedFpArms);
+            // Prefer the loadout's active slot; fall back to the weapon's own config for scenes where the
+            // loadout isn't slot-seeded (e.g. test scenes where the Weapon is configured directly), so the
+            // correct held model + muzzle flash show everywhere — not just where the loadout drives it.
+            MyShooter.Weapons.WeaponConfig cfg =
+                _loadout != null && _loadout.ActiveConfig != null ? _loadout.ActiveConfig
+                : _weapon != null ? _weapon.Config : null;
+            if (cfg == null && _loadout == null && _weapon == null) return;
+            // Show the pack's rigged AR mesh ONLY for a config that explicitly opts in (none do now). We never
+            // fall back to the rigged AR for a null / knife / mounted-gun config — that caused the "AK shows
+            // while holding the knife or mid-drop" bug.
+            bool useRigged = cfg != null && cfg == _riggedConfig && cfg.UseRiggedFpArms;
 
             if (_riggedWeaponRenderers != null)
                 foreach (var r in _riggedWeaponRenderers)
-                    if (r != null) r.enabled = useRigged;
+                    if (r != null) r.enabled = useRigged && !_hidden;
 
             if (_mountedModel != null) { Destroy(_mountedModel); _mountedModel = null; }
-            if (useRigged) return;
+            _muzzleFlash = null;
+            _muzzleLight = null;
+
+            // Nothing to mount (no weapon, or the rigged mesh is showing its own): respect hidden + bail.
+            if (useRigged || cfg == null)
+            {
+                if (_hidden) HideRenderers();
+                return;
+            }
 
             Transform socket = _weaponAnimator != null ? _weaponAnimator.transform : transform;
             int layer = _riggedWeaponRenderers != null && _riggedWeaponRenderers.Length > 0
@@ -174,6 +221,69 @@ namespace MyShooter.Player
             _mountedModel.transform.localPosition = offset;
             _mountedBaseLocalPos = _mountedModel.transform.localPosition;
             _mountedBaseLocalRot = _mountedModel.transform.localRotation;
+            _mountKick = _mountAds = _mountReload = _mountAir = 0f;
+            _meleeStabbing = false;
+
+            // Muzzle flash for the mounted gun (parented to the model so it tracks the barrel). Melee gets none.
+            if (!cfg.IsMelee && cfg.Model != null)
+                BuildMuzzleFlash(_mountedModel, layer);
+
+            if (_hidden) HideRenderers();
+        }
+
+        /// <summary>Builds an inactive muzzle flash (unlit quad + point light) at the model's forward tip.</summary>
+        private void BuildMuzzleFlash(GameObject model, int layer)
+        {
+            var rends = model.GetComponentsInChildren<Renderer>(true);
+            if (rends.Length == 0) return;
+            Bounds b = rends[0].bounds;
+            for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+            // Forward-most point of the bounds along the model's facing — the barrel tip.
+            Vector3 fwd = model.transform.forward;
+            Vector3 muzzleWorld = b.center + fwd * b.extents.magnitude * 0.8f;
+
+            var flashGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            flashGo.name = "MuzzleFlash";
+            if (flashGo.TryGetComponent(out Collider col)) Destroy(col);
+            flashGo.transform.SetParent(model.transform, true);
+            flashGo.transform.position = muzzleWorld;
+            flashGo.transform.forward = fwd;
+            flashGo.transform.localScale = Vector3.one * (b.extents.magnitude * 0.5f);
+            var mr = flashGo.GetComponent<MeshRenderer>();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            var mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            var hot = new Color(1f, 0.82f, 0.4f, 1f);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", hot);
+            mat.color = hot;
+            mr.sharedMaterial = mat;
+            SetLayer(flashGo, layer);
+            _muzzleFlash = flashGo.transform;
+
+            var lightGo = new GameObject("MuzzleLight");
+            lightGo.transform.SetParent(model.transform, true);
+            lightGo.transform.position = muzzleWorld;
+            _muzzleLight = lightGo.AddComponent<Light>();
+            _muzzleLight.type = LightType.Point;
+            _muzzleLight.color = new Color(1f, 0.78f, 0.42f);
+            _muzzleLight.range = 2.4f;
+            _muzzleLight.intensity = 1.1f; // subtle — was flooding the FP arms white on every shot
+
+            _muzzleFlash.gameObject.SetActive(false);
+            _muzzleLight.enabled = false;
+        }
+
+        private System.Collections.IEnumerator FlashMuzzle()
+        {
+            if (_muzzleFlash != null)
+            {
+                _muzzleFlash.gameObject.SetActive(true);
+                _muzzleFlash.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            }
+            if (_muzzleLight != null) _muzzleLight.enabled = true;
+            yield return new WaitForSeconds(0.04f);
+            if (_muzzleFlash != null) _muzzleFlash.gameObject.SetActive(false);
+            if (_muzzleLight != null) _muzzleLight.enabled = false;
         }
 
         /// <summary>Centre of the model's combined renderer bounds, expressed in <paramref name="space"/>'s local frame.</summary>
@@ -222,9 +332,13 @@ namespace MyShooter.Player
             if (_armsAnimator == null) return;
             float dt = Time.deltaTime;
 
+            bool grounded = _controller == null || _controller.IsGrounded;
+            bool isMelee = _weapon != null && _weapon.IsMelee;
             float movement = _controller != null ? Mathf.Clamp01(_controller.NormalizedSpeed) : 0f;
             bool sprinting = _controller != null && _controller.IsSprinting && movement > 0.1f;
-            bool aiming = _input != null && _input.AimHeld && !sprinting;
+            // You can't aim a knife, and you don't hold a weapon trained while falling — so the arms relax
+            // out of the aim pose for melee and when airborne (fixes "hands act like there's a gun").
+            bool aiming = _input != null && _input.AimHeld && !sprinting && !isMelee && grounded;
             float aimAlpha = aiming ? 1f : 0f;
 
             _armsAnimator.SetFloat(MovementHash, movement, _movementDamp, dt);
@@ -232,11 +346,56 @@ namespace MyShooter.Player
             _armsAnimator.SetBool(AimHash, aiming);
             _armsAnimator.SetBool(RunningHash, sprinting);
 
-            if (_weaponAnimator != null)
+            // Only drive the pack's weapon animator when its rigged mesh is what's showing. With a mounted
+            // model (e.g. the MP7) those AR-authored Aiming/Reload poses would shove the weapon root around
+            // and misplace the gun in different stances — PoseMountedModel owns the mounted gun instead.
+            if (_weaponAnimator != null && _mountedModel == null)
             {
                 _weaponAnimator.SetFloat(AimingHash, aimAlpha, _aimDamp, dt);
                 _weaponAnimator.SetBool(ReloadingHash, _weapon != null && _weapon.IsReloading);
             }
+
+            PoseMountedModel(dt, aiming, grounded, isMelee);
+        }
+
+        /// <summary>
+        /// Procedurally animates a mounted (non-rigged) weapon so it stays in sync with gameplay even though
+        /// it carries no animator: a decaying fire kick, an eased aim-in (sights toward centre), a reload dip,
+        /// and an airborne lower. The rigged AR mesh ignores this (it has its own animation).
+        /// </summary>
+        private void PoseMountedModel(float dt, bool aiming, bool grounded, bool isMelee)
+        {
+            if (_mountedModel == null || _meleeStabbing) return;
+
+            _mountKick = Mathf.MoveTowards(_mountKick, 0f, 9f * dt);
+            _mountAds = Mathf.MoveTowards(_mountAds, aiming ? 1f : 0f, 7f * dt);
+            bool reloading = !isMelee && _weapon != null && _weapon.IsReloading;
+            _mountReload = Mathf.MoveTowards(_mountReload, reloading ? 1f : 0f, 4f * dt);
+            _mountAir = Mathf.MoveTowards(_mountAir, grounded ? 0f : 1f, 5f * dt);
+
+            Vector3 pos = _mountedBaseLocalPos;
+            Quaternion rot = _mountedBaseLocalRot;
+
+            // Fire recoil: punch the gun back toward the camera and pitch the muzzle up. Damped while aiming
+            // so a burst doesn't shove the gun up over the crosshair.
+            float kick = _mountKick * (1f - 0.6f * _mountAds);
+            pos += Vector3.back * (kick * 0.04f);
+            rot *= Quaternion.Euler(-kick * 7f, 0f, 0f);
+
+            // Aim-in: the FOV zoom (PlayerWeapons) does the actual aiming — here we only settle the gun
+            // slightly toward centre and DOWN so it frames the shot without covering the crosshair.
+            pos += new Vector3(-_mountedBaseLocalPos.x * 0.3f, -0.035f, 0f) * _mountAds;
+
+            // Reload: dip and tilt the weapon down out of the aim line.
+            pos += Vector3.down * (0.05f * _mountReload);
+            rot *= Quaternion.Euler(28f * _mountReload, 0f, 0f);
+
+            // Airborne: drop the weapon to a relaxed low-ready instead of staying trained.
+            pos += Vector3.down * (0.045f * _mountAir);
+            rot *= Quaternion.Euler(18f * _mountAir, -12f * _mountAir, 0f);
+
+            _mountedModel.transform.localPosition = pos;
+            _mountedModel.transform.localRotation = rot;
         }
 
         /// <summary>
@@ -247,7 +406,7 @@ namespace MyShooter.Player
         /// </summary>
         private void LateUpdate()
         {
-            if (_playerCamera == null || _cameraSocket == null) return;
+            if (_hidden || _playerCamera == null || _cameraSocket == null) return;
 
             // Socket's transform relative to this viewmodel root (depends only on the posed bone chain).
             Matrix4x4 socketRelative = transform.worldToLocalMatrix * _cameraSocket.localToWorldMatrix;
@@ -266,9 +425,15 @@ namespace MyShooter.Player
                 if (_mountedModel != null) StartCoroutine(MeleeStab(_mountedModel));
                 return;
             }
+            _mountKick = 1f; // visible recoil for a mounted (non-rigged) gun like the MP7
+            if (_muzzleFlash != null || _muzzleLight != null)
+            {
+                if (_flashRoutine != null) StopCoroutine(_flashRoutine);
+                _flashRoutine = StartCoroutine(FlashMuzzle());
+            }
             if (_armsAnimator != null && _layerOverlay >= 0)
                 _armsAnimator.CrossFade("Fire", _fireFade, _layerOverlay, 0f);
-            if (_weaponAnimator != null)
+            if (_weaponAnimator != null && _mountedModel == null)
                 _weaponAnimator.Play("Fire", 0, 0f);
         }
 
@@ -277,9 +442,10 @@ namespace MyShooter.Player
         {
             Transform t = model.transform;
             const float dur = 0.18f;
+            _meleeStabbing = true; // PoseMountedModel yields the transform to us during the swing
             for (float e = 0f; e < dur; e += Time.deltaTime)
             {
-                if (model == null || _mountedModel != model) yield break;
+                if (model == null || _mountedModel != model) { _meleeStabbing = false; yield break; }
                 float p = Mathf.Sin(Mathf.Clamp01(e / dur) * Mathf.PI); // 0 → 1 → 0
                 t.localPosition = _mountedBaseLocalPos + new Vector3(0f, -0.02f, 0.12f) * p;
                 t.localRotation = _mountedBaseLocalRot * Quaternion.Euler(38f * p, 0f, 0f);
@@ -290,6 +456,7 @@ namespace MyShooter.Player
                 t.localPosition = _mountedBaseLocalPos;
                 t.localRotation = _mountedBaseLocalRot;
             }
+            _meleeStabbing = false;
         }
 
         private void OnReloadStarted()
@@ -298,7 +465,7 @@ namespace MyShooter.Player
             string state = hasAmmo ? "Reload" : "Reload Empty";
             if (_armsAnimator != null && _layerActions >= 0)
                 _armsAnimator.Play(state, _layerActions, 0f);
-            if (_weaponAnimator != null)
+            if (_weaponAnimator != null && _mountedModel == null)
                 _weaponAnimator.Play(state, 0, 0f);
         }
     }

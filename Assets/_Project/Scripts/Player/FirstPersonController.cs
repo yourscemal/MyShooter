@@ -31,8 +31,14 @@ namespace MyShooter.Player
         [SerializeField] private float _walkSpeed = 4.5f;
         [SerializeField] private float _sprintSpeed = 7.5f;
         [SerializeField] private float _crouchSpeed = 2.0f;
-        [SerializeField] private float _jumpHeight = 1.1f;
+        [SerializeField] private float _jumpHeight = 1.4f;
         [SerializeField] private float _gravity = -20f;
+
+        [Header("Parkour")]
+        [Tooltip("Extra mid-air jumps (1 = double-jump) for gaining height and crossing rooftop gaps.")]
+        [SerializeField] private int _airJumps = 1;
+        [Tooltip("Air-jump height relative to a ground jump (1 = same).")]
+        [SerializeField] private float _airJumpScale = 1f;
 
         [Header("Look")]
         [Tooltip("Degrees per pixel of pointer (mouse / touch) delta.")]
@@ -90,6 +96,7 @@ namespace MyShooter.Player
         private Vector3 _slideDir;
         private float _slideCurrentSpeed;
         private bool _isMantling;
+        private int _airJumpsUsed;
         private float _mantleTimer;
         private Vector3 _mantleStart;
         private Vector3 _mantleEnd;
@@ -302,6 +309,8 @@ namespace MyShooter.Player
 
             bool grounded = _controller.isGrounded;
             IsGrounded = grounded;
+            if (grounded)
+                _airJumpsUsed = 0; // refresh air jumps on landing
 
             // Touchdown after being airborne: report the impact speed for landing feel/audio.
             if (grounded && !_wasGrounded)
@@ -343,13 +352,22 @@ namespace MyShooter.Player
                     horizontal.Normalize();
             }
 
-            // Jump cancels a slide and leaves the ground.
-            if (_jumpQueued && grounded && !crouchHeld)
+            // Jump leaves the ground (cancelling a slide); a queued jump while airborne spends an air-jump
+            // (double-jump) for rooftop parkour — gaining height and crossing gaps.
+            if (_jumpQueued && !crouchHeld)
             {
-                if (_isSliding)
-                    EndSlide();
-                _velocity.y = Mathf.Sqrt(_jumpHeight * -2f * _gravity);
-                Jumped?.Invoke();
+                bool groundJump = grounded;
+                bool airJump = !grounded && _airJumpsUsed < _airJumps;
+                if (groundJump || airJump)
+                {
+                    if (_isSliding)
+                        EndSlide();
+                    float h = _jumpHeight * (groundJump ? 1f : Mathf.Max(0.1f, _airJumpScale));
+                    _velocity.y = Mathf.Sqrt(h * -2f * _gravity);
+                    if (airJump)
+                        _airJumpsUsed++;
+                    Jumped?.Invoke();
+                }
             }
             _jumpQueued = false;
 
@@ -414,20 +432,25 @@ namespace MyShooter.Player
         /// </summary>
         private bool TryStartMantle()
         {
+            // Code-side parkour minimums so ledge-grab reaches rooftop-height ledges even if a scene baked
+            // the older, shorter serialized values (the player isn't a prefab, so defaults don't propagate).
+            float mantleMax = Mathf.Max(_mantleMaxHeight, 2.3f);
+            float mantleReach = Mathf.Max(_mantleReach, 0.9f);
+
             Vector3 fwd = transform.forward;
             fwd.y = 0f;
             fwd.Normalize();
 
             Vector3 chest = transform.position + Vector3.up * (_controller.height * 0.55f);
-            if (!Physics.Raycast(chest, fwd, _mantleReach + _controller.radius, _mantleMask, QueryTriggerInteraction.Ignore))
+            if (!Physics.Raycast(chest, fwd, mantleReach + _controller.radius, _mantleMask, QueryTriggerInteraction.Ignore))
                 return false;
 
-            Vector3 probeTop = transform.position + Vector3.up * (_mantleMaxHeight + 0.3f) + fwd * (_controller.radius + 0.4f);
-            if (!Physics.Raycast(probeTop, Vector3.down, out RaycastHit topHit, _mantleMaxHeight + 0.4f, _mantleMask, QueryTriggerInteraction.Ignore))
+            Vector3 probeTop = transform.position + Vector3.up * (mantleMax + 0.3f) + fwd * (_controller.radius + 0.4f);
+            if (!Physics.Raycast(probeTop, Vector3.down, out RaycastHit topHit, mantleMax + 0.4f, _mantleMask, QueryTriggerInteraction.Ignore))
                 return false;
 
             float ledgeHeight = topHit.point.y - transform.position.y;
-            if (ledgeHeight <= _controller.stepOffset + 0.05f || ledgeHeight > _mantleMaxHeight)
+            if (ledgeHeight <= _controller.stepOffset + 0.05f || ledgeHeight > mantleMax)
                 return false;
 
             Vector3 standPos = topHit.point + fwd * (_controller.radius + 0.1f);

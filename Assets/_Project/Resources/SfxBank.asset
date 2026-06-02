@@ -12,10 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 999e53126b18448fa9671cb36c13768b, type: 3}
   m_Name: SfxBank
   m_EditorClassIdentifier: MyShooter.Audio::MyShooter.Audio.SfxBank
-  Gunshot: {fileID: 8300000, guid: 9e9480b4d07646942b555fd43f2a0f71, type: 3}
-  Reload: {fileID: 8300000, guid: 778c7be53403f9e45804f5a61a13a3e6, type: 3}
-  ReloadEmpty: {fileID: 8300000, guid: 1fe5c2e1733f354428fe88c1a7cbafe4, type: 3}
-  Impact: {fileID: 8300000, guid: 172f576bc4226094180d5993f9325d57, type: 3}
+  Gunshot: {fileID: 8300000, guid: 2203773368e4340d98c114f55c2dd7fd, type: 3}
+  Reload: {fileID: 8300000, guid: e5198250a6a57408bb36e14bc4a322c4, type: 3}
+  ReloadEmpty: {fileID: 8300000, guid: eb5685b26a6494994af389a3293064e8, type: 3}
+  Impact: {fileID: 8300000, guid: 4031e628cfc564d93ac39f8955afbbda, type: 3}
   Hurt: {fileID: 0}
   MeleeSwing: {fileID: 0}
   Explosion: {fileID: 8300000, guid: fac766d719e16e847b956d1433580c9d, type: 3}

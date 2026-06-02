@@ -51,6 +51,7 @@ namespace MyShooter.Player
 
         private CharacterController _cc;
         private FirstPersonController _fpc;
+        private FpViewmodel _viewmodel;
         private Transform _cam;
         private InputReader _input;
         private AudioSource _loop, _oneShot;
@@ -74,6 +75,11 @@ namespace MyShooter.Player
                 : GetComponentInChildren<Camera>()?.transform;
 
             if (_fpc != null) _fpc.enabled = false; // we take over movement + camera for the drop
+
+            // Hide the AR-rigged first-person arms for the drop — they'd otherwise look like you're aiming a
+            // rifle while parachuting (the rig has no skydive/chute-grip pose).
+            _viewmodel = GetComponentInChildren<FpViewmodel>();
+            if (_viewmodel != null) _viewmodel.SetHidden(true);
 
             // Flight path: cross the map through its centre along a random heading, well outside the play area.
             Vector2 d = UnityEngine.Random.insideUnitCircle.normalized;
@@ -227,6 +233,7 @@ namespace MyShooter.Player
 
             Phase = DropPhase.Landed;
             Prompt = "";
+            if (_viewmodel != null) _viewmodel.SetHidden(false); // restore the FP arms on touchdown
             if (_fpc != null) _fpc.enabled = true; // resumes input + cursor lock, resyncs yaw
             enabled = false;
             Landed?.Invoke();

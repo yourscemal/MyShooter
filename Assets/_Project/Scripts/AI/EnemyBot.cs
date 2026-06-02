@@ -193,10 +193,28 @@ namespace MyShooter.AI
             if (Time.time >= _nextRetargetTime || _target == null || !_target.IsAlive)
                 AcquireTarget();
 
+            // STORM SURVIVAL (battle royale): if caught outside the safe circle, sprint to the centre,
+            // overriding combat — bots that ignore the storm just die to it, which collapses the match.
+            if (MatchState.IsOutsideSafeZone(transform.position, 2f))
+            {
+                Vector3 toCenter = MatchState.SafeZoneCenter - transform.position; toCenter.y = 0f;
+                Vector3 run = (toCenter.sqrMagnitude > 0.01f ? toCenter.normalized : transform.forward) * _moveSpeed;
+                run = AvoidObstacles(run);
+                FaceToward(transform.position + run);
+                ApplyGravity(run);
+                UpdateAnimator(run);
+                return;
+            }
+
             if (_target == null)
             {
-                ApplyGravity(Vector3.zero);
-                UpdateAnimator(Vector3.zero);
+                // No enemy in range: drift toward the safe-zone centre so the lobby funnels together (and
+                // survives the storm) instead of standing still and getting wiped. Idle when comfortably inside.
+                Vector3 roam = ZoneSeekMove(MatchState.SafeZoneRadius * 0.55f);
+                roam = AvoidObstacles(roam);
+                if (roam.sqrMagnitude > 0.01f) FaceToward(transform.position + roam);
+                ApplyGravity(roam);
+                UpdateAnimator(roam);
                 return;
             }
 
@@ -283,6 +301,20 @@ namespace MyShooter.AI
             if (distance > _preferredRange + 2f) move += dir * _moveSpeed;        // close the gap
             else if (distance < _preferredRange - 4f) move += -dir * _moveSpeed;  // create space
             return Vector3.ClampMagnitude(move, _moveSpeed);
+        }
+
+        /// <summary>
+        /// Move toward the safe-zone centre when farther than <paramref name="comfortRadius"/> from it (so
+        /// idle bots gather inside the circle), else zero (idle). No-op when no storm is active.
+        /// </summary>
+        private Vector3 ZoneSeekMove(float comfortRadius)
+        {
+            if (!MatchState.StormActive)
+                return Vector3.zero;
+            if (MatchState.DistanceToZoneCenter(transform.position) <= Mathf.Max(2f, comfortRadius))
+                return Vector3.zero;
+            Vector3 toCenter = MatchState.SafeZoneCenter - transform.position; toCenter.y = 0f;
+            return toCenter.sqrMagnitude > 0.01f ? toCenter.normalized * _moveSpeed : Vector3.zero;
         }
 
         /// <summary>Slides around walls/props: if the path ahead is blocked, pick an open side direction.</summary>
