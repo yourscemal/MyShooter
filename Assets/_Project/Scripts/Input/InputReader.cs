@@ -47,6 +47,8 @@ namespace MyShooter.GameInput
         public event Action UsePerformed;
         /// <summary>Raised on the map key (Tab) — toggles the full-screen map.</summary>
         public event Action MapTogglePerformed;
+        /// <summary>Place a contextual ping (location / enemy / loot) where the player is looking.</summary>
+        public event Action PingPerformed;
 
         // ---- Continuous axes (polled by gameplay each frame) -----------------------------
 
@@ -83,11 +85,13 @@ namespace MyShooter.GameInput
         public bool CrouchHeld => ReadButton(_crouch) || _virtualCrouch;
         public bool AimHeld => ReadButton(_aim) || _virtualAim;
         public bool FireHeld => ReadButton(_fire) || _virtualFire;
+        /// <summary>Interact held (E / gamepad west) — used to channel a squad revive.</summary>
+        public bool InteractHeld => ReadButton(_interact);
 
         // ---- Backing input actions -------------------------------------------------------
         private InputActionAsset _asset;
         private InputActionMap _playerMap;
-        private InputAction _move, _look, _jump, _sprint, _crouch, _fire, _aim, _reload, _swapWeapon, _grenade, _interact, _menu, _use, _map;
+        private InputAction _move, _look, _jump, _sprint, _crouch, _fire, _aim, _reload, _swapWeapon, _grenade, _interact, _menu, _use, _map, _ping;
         private bool _callbacksHooked;
         private bool _lookFromPointer;
 
@@ -204,6 +208,11 @@ namespace MyShooter.GameInput
             _map = _playerMap.AddAction("Map", InputActionType.Button);
             _map.AddBinding("<Keyboard>/tab");
             _map.AddBinding("<Gamepad>/select");
+
+            _ping = _playerMap.AddAction("Ping", InputActionType.Button);
+            _ping.AddBinding("<Mouse>/middleButton");
+            _ping.AddBinding("<Keyboard>/z");
+            _ping.AddBinding("<Gamepad>/dpad/right");
         }
 
         private void HookCallbacks()
@@ -217,6 +226,7 @@ namespace MyShooter.GameInput
             _menu.performed += OnMenu;
             _use.performed += OnUse;
             _map.performed += OnMap;
+            _ping.performed += OnPing;
             _callbacksHooked = true;
         }
 
@@ -231,6 +241,7 @@ namespace MyShooter.GameInput
             _menu.performed -= OnMenu;
             _use.performed -= OnUse;
             _map.performed -= OnMap;
+            _ping.performed -= OnPing;
             _callbacksHooked = false;
         }
 
@@ -242,6 +253,7 @@ namespace MyShooter.GameInput
         private void OnMenu(InputAction.CallbackContext _) => MenuTogglePerformed?.Invoke();
         private void OnUse(InputAction.CallbackContext _) => UsePerformed?.Invoke();
         private void OnMap(InputAction.CallbackContext _) => MapTogglePerformed?.Invoke();
+        private void OnPing(InputAction.CallbackContext _) => PingPerformed?.Invoke();
         private void OnLook(InputAction.CallbackContext ctx) => _lookFromPointer = ctx.control.device is Pointer;
 
         private static Vector2 ReadVector(InputAction action) =>
@@ -294,5 +306,6 @@ namespace MyShooter.GameInput
         public void TriggerVirtualMenu() => MenuTogglePerformed?.Invoke();
         public void TriggerVirtualUse() => UsePerformed?.Invoke();
         public void TriggerVirtualMap() => MapTogglePerformed?.Invoke();
+        public void TriggerVirtualPing() => PingPerformed?.Invoke();
     }
 }

@@ -21,6 +21,8 @@ namespace MyShooter.Core
         private const string QualityKey = "settings.graphicsQuality";
         private const string FpsKey = "settings.targetFps";
         private const string PlatformDefaultsKey = "settings.platformDefaultsApplied";
+        private const string NameKey = "profile.playerName";
+        private const string WeaponKey = "loadout.primaryWeapon";
 
         /// <summary>Selectable frame-rate caps. 0 = uncapped (the device decides).</summary>
         public static readonly int[] FpsOptions = { 30, 60, 120, 0 };
@@ -62,8 +64,40 @@ namespace MyShooter.Core
         /// <summary>Selected game mode label (e.g. "Team Deathmatch"). Reserved for future modes.</summary>
         public static string SelectedMode
         {
-            get => PlayerPrefs.GetString(ModeKey, "Team Deathmatch");
+            get => PlayerPrefs.GetString(ModeKey, "Battle Royale");
             set => PlayerPrefs.SetString(ModeKey, value);
+        }
+
+        /// <summary>
+        /// The player's display name (shown on the front-end and, later, the scoreboard / kill feed). Defaults
+        /// to a stable random "Operator####" on first launch so the profile is never blank.
+        /// </summary>
+        public static string PlayerName
+        {
+            get
+            {
+                string n = PlayerPrefs.GetString(NameKey, "");
+                if (string.IsNullOrWhiteSpace(n))
+                {
+                    n = "Operator" + Random.Range(100, 999);
+                    PlayerPrefs.SetString(NameKey, n);
+                }
+                return n;
+            }
+            set => PlayerPrefs.SetString(NameKey, string.IsNullOrWhiteSpace(value)
+                ? "Operator" + Random.Range(100, 999)
+                : value.Trim());
+        }
+
+        /// <summary>
+        /// The starting primary weapon chosen in the Loadout screen (a <c>WeaponConfig</c> asset name, e.g.
+        /// "MP7"). Read by the player loadout at spawn in non-battle-royale modes (BR is scavenge-only).
+        /// Empty = use the scene/player's authored default.
+        /// </summary>
+        public static string SelectedWeapon
+        {
+            get => PlayerPrefs.GetString(WeaponKey, "MP7");
+            set => PlayerPrefs.SetString(WeaponKey, value ?? "");
         }
 
         /// <summary>

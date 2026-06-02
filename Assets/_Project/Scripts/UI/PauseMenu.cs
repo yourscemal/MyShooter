@@ -24,19 +24,16 @@ namespace MyShooter.UI
         private GameObject _settingsPanel;
         private bool _open;
 
-        /// <summary>Spawns the gameplay overlay (pause menu + minimap) on every load of a scene that has a player.</summary>
+        /// <summary>On every scene load, spawn a waiter that builds the gameplay overlay once a player exists
+        /// (it gives up on front-end scenes after a timeout). The wait matters because some modes — battle
+        /// royale — activate the player a few frames late (into a skydive), so a one-shot check would miss it.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Bootstrap()
         {
             SceneManager.sceneLoaded += (scene, mode) =>
             {
-                if (GameObject.FindGameObjectWithTag("Player") == null)
-                    return; // front-end / non-gameplay scene
-                var go = new GameObject("GameplayOverlay");
-                go.AddComponent<PauseMenu>();
-                go.AddComponent<Minimap>();
-                go.AddComponent<DropHud>();
-                go.AddComponent<FullMap>();
+                var go = new GameObject("GameplayOverlaySpawner");
+                go.AddComponent<GameplayOverlaySpawner>();
             };
         }
 

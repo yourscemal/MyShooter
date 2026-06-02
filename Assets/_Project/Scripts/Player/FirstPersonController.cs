@@ -31,6 +31,10 @@ namespace MyShooter.Player
         [SerializeField] private float _walkSpeed = 4.5f;
         [SerializeField] private float _sprintSpeed = 7.5f;
         [SerializeField] private float _crouchSpeed = 2.0f;
+        [Tooltip("Crawl speed while downed (knocked) in squad battle-royale.")]
+        [SerializeField] private float _downedSpeed = 1.4f;
+        [Tooltip("Collider/eye height while downed (lower than crouch — you're on the ground).")]
+        [SerializeField] private float _downedHeight = 0.7f;
         [SerializeField] private float _jumpHeight = 1.4f;
         [SerializeField] private float _gravity = -20f;
 
@@ -126,6 +130,10 @@ namespace MyShooter.Player
 
         /// <summary>True during a slide (crouch initiated while sprinting).</summary>
         public bool IsSliding => _isSliding;
+
+        /// <summary>When true the player is knocked (downed): movement is reduced to a low crawl and
+        /// sprint / slide / jump are suppressed. Set by <c>DownedController</c>.</summary>
+        public bool Downed { get; set; }
 
         /// <summary>True while auto-climbing a ledge (movement is scripted; collisions are off).</summary>
         public bool IsMantling => _isMantling;
@@ -265,7 +273,8 @@ namespace MyShooter.Player
         {
             // Crouching is the held state; sliding forces an even lower profile (handled in movement).
             IsCrouching = _input.CrouchHeld && !_isSliding;
-            float targetHeight = _isSliding ? _slideHeight : (_input.CrouchHeld ? _crouchHeight : _standHeight);
+            float targetHeight = Downed ? _downedHeight
+                : _isSliding ? _slideHeight : (_input.CrouchHeld ? _crouchHeight : _standHeight);
 
             _controller.height = Mathf.Lerp(_controller.height, targetHeight, _crouchLerpSpeed * Time.deltaTime);
             _controller.center = new Vector3(0f, _controller.height * 0.5f, 0f);
@@ -327,12 +336,12 @@ namespace MyShooter.Player
             bool crouchPressed = crouchHeld && !_crouchPrev;
             _crouchPrev = crouchHeld;
 
-            bool sprinting = _input.SprintHeld && move.y > 0.1f && !crouchHeld && !_isSliding;
+            bool sprinting = _input.SprintHeld && move.y > 0.1f && !crouchHeld && !_isSliding && !Downed;
             IsSprinting = sprinting && grounded;
             _sprintHeldTime = IsSprinting ? _sprintHeldTime + Time.deltaTime : 0f;
 
             // Start a slide: crouch tapped while sprinting fast and grounded.
-            if (crouchPressed && grounded && !_isSliding && _slideCooldownTimer <= 0f
+            if (crouchPressed && grounded && !_isSliding && _slideCooldownTimer <= 0f && !Downed
                 && move.y > 0.1f && PlanarSpeed > _sprintSpeed * 0.6f)
                 StartSlide();
 
@@ -346,7 +355,8 @@ namespace MyShooter.Player
             }
             else
             {
-                speed = crouchHeld ? _crouchSpeed : (sprinting ? CurrentSprintSpeed() : _walkSpeed);
+                speed = Downed ? _downedSpeed
+                    : crouchHeld ? _crouchSpeed : (sprinting ? CurrentSprintSpeed() : _walkSpeed);
                 horizontal = transform.right * move.x + transform.forward * move.y;
                 if (horizontal.sqrMagnitude > 1f)
                     horizontal.Normalize();
@@ -354,7 +364,7 @@ namespace MyShooter.Player
 
             // Jump leaves the ground (cancelling a slide); a queued jump while airborne spends an air-jump
             // (double-jump) for rooftop parkour — gaining height and crossing gaps.
-            if (_jumpQueued && !crouchHeld)
+            if (_jumpQueued && !crouchHeld && !Downed)
             {
                 bool groundJump = grounded;
                 bool airJump = !grounded && _airJumpsUsed < _airJumps;

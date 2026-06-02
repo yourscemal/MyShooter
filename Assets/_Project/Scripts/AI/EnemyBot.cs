@@ -172,6 +172,55 @@ namespace MyShooter.AI
         /// <summary>Battle-royale config: hostile to everyone (not just the other team), never respawns.</summary>
         public void SetFreeForAll(bool ffa) => _freeForAll = ffa;
 
+        [Header("Squad revive (battle-royale)")]
+        [SerializeField] private float _reviveSeekRange = 18f;
+        [SerializeField] private float _reviveRange = 2.4f;
+        [SerializeField] private float _reviveSeconds = 4f;
+        [SerializeField] private float _reviveToHealth = 50f;
+        private Combatant _reviveTarget;
+        private float _reviveTimer;
+
+        /// <summary>
+        /// If a squadmate is downed within seek range and we're not locked in a close fight, move to them and
+        /// channel a revive. Returns true while engaged in reviving (so it overrides normal combat steering).
+        /// </summary>
+        private bool TryReviveSquadmate()
+        {
+            Combatant downed = Combatant.FindNearestDownedSquadmate(_combatant, transform.position, _reviveSeekRange);
+            if (downed == null) { _reviveTarget = null; _reviveTimer = 0f; return false; }
+
+            // Don't abandon a live, nearby threat to go for a pickup.
+            if (_target != null && _target.IsStanding
+                && (_target.transform.position - transform.position).sqrMagnitude < 16f * 16f)
+                return false;
+
+            _reviveTarget = downed;
+            Vector3 to = downed.transform.position - transform.position; to.y = 0f;
+            float dist = to.magnitude;
+            if (dist > _reviveRange)
+            {
+                Vector3 move = AvoidObstacles((to.sqrMagnitude > 0.01f ? to.normalized : transform.forward) * _moveSpeed);
+                FaceToward(downed.transform.position);
+                ApplyGravity(move);
+                UpdateAnimator(move);
+                _reviveTimer = 0f;
+            }
+            else
+            {
+                FaceToward(downed.transform.position);
+                ApplyGravity(Vector3.zero);
+                UpdateAnimator(Vector3.zero);
+                _reviveTimer += Time.deltaTime;
+                if (_reviveTimer >= _reviveSeconds && downed.Health != null)
+                {
+                    downed.Health.Revive(_reviveToHealth);
+                    _reviveTimer = 0f;
+                    _reviveTarget = null;
+                }
+            }
+            return true;
+        }
+
         /// <summary>When true, a killed bot is eliminated for good instead of respawning.</summary>
         public void SetPermadeath(bool value) => _permadeath = value;
 
@@ -190,8 +239,20 @@ namespace MyShooter.AI
             if (!_health.IsAlive)
                 return; // dead: hidden and CharacterController disabled until respawn
 
+            // Knocked down (squad battle-royale): can't fight — lie still and bleed out (or wait for a revive).
+            if (_health.IsDowned)
+            {
+                ApplyGravity(Vector3.zero);
+                UpdateAnimator(Vector3.zero);
+                return;
+            }
+
             if (Time.time >= _nextRetargetTime || _target == null || !_target.IsAlive)
                 AcquireTarget();
+
+            // Squad revive: if a squadmate is downed nearby and we're not in a close fight, go pick them up.
+            if (MatchState.AllowDownState && TryReviveSquadmate())
+                return;
 
             // STORM SURVIVAL (battle royale): if caught outside the safe circle, sprint to the centre,
             // overriding combat — bots that ignore the storm just die to it, which collapses the match.

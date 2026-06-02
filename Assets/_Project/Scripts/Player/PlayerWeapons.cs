@@ -65,6 +65,12 @@ namespace MyShooter.Player
                 return;
             if (MyShooter.Combat.MatchState.Paused)
                 return; // don't fire/aim while the pause menu (and cursor) is up
+            if (_controller != null && _controller.Downed)
+            {
+                HandleAimDownSights(false); // ease out of ADS; you can't shoot while knocked
+                _firePrev = false;
+                return;
+            }
 
             bool aiming = _input.AimHeld;
             HandleAimDownSights(aiming);

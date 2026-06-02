@@ -4,9 +4,9 @@
   <Project Path="MyShooter.Player.csproj" />
   <Project Path="Assembly-CSharp-firstpass.csproj" />
   <Project Path="MyShooter.Weapons.csproj" />
+  <Project Path="MyShooter.UI.csproj" />
   <Project Path="MyShooter.Combat.csproj" />
   <Project Path="MyShooter.Audio.csproj" />
-  <Project Path="MyShooter.UI.csproj" />
   <Project Path="MyShooter.Editor.csproj" />
   <Project Path="MyShooter.Game.csproj" />
   <Project Path="MyShooter.AI.csproj" />

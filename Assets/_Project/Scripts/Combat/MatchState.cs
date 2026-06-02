@@ -21,6 +21,13 @@ namespace MyShooter.Combat
         /// <summary>True while the in-game pause menu is open (gameplay look/fire is suppressed).</summary>
         public static bool Paused = false;
 
+        /// <summary>
+        /// When true (squads battle-royale), a would-be-lethal hit on a combatant that still has a living
+        /// squadmate knocks them into a revivable <em>downed</em> state instead of killing them. Off in
+        /// solo / team-deathmatch modes (a lethal hit just kills). Set by the mode manager in <c>Start</c>.
+        /// </summary>
+        public static bool AllowDownState = false;
+
         // --- Battle-royale safe zone (published by the storm so AI can rotate to safety without an AI→Game
         // dependency). The player isn't a prefab and AI is foundation-level, so this static is the clean bus. ---
 
@@ -45,6 +52,10 @@ namespace MyShooter.Combat
         // Statics persist across play sessions when domain reload is disabled — clear the storm flag on every
         // play start so non-battle-royale scenes don't inherit a stale safe zone from a previous BR match.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetTransientState() => StormActive = false;
+        private static void ResetTransientState()
+        {
+            StormActive = false;
+            AllowDownState = false;
+        }
     }
 }

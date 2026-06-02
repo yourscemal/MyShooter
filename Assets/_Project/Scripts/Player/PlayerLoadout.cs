@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MyShooter.Audio;
+using MyShooter.Core;
 using MyShooter.GameInput;
 using MyShooter.Weapons;
 using UnityEngine;
@@ -62,9 +63,24 @@ namespace MyShooter.Player
             _equipSource.playOnAwake = false;
             _equipSource.spatialBlend = 0f;
 
+            // Seed starting guns. In modes that grant a starting gun (TDM / FFA — their player carries one
+            // in _startingWeapons), the player's chosen Loadout primary replaces the first gun. Battle
+            // royale's player carries no starting gun (scavenge-only), so nothing is swapped in and the
+            // loadout choice is intentionally ignored there.
+            WeaponConfig chosen = WeaponDatabase.Find(GameSettings.SelectedWeapon);
+            bool swappedPrimary = false;
             if (_startingWeapons != null)
                 foreach (var w in _startingWeapons)
-                    if (w != null) AddSlot(w);
+                {
+                    if (w == null) continue;
+                    WeaponConfig use = w;
+                    if (!swappedPrimary && chosen != null && !chosen.IsMelee && !w.IsMelee)
+                    {
+                        use = chosen;
+                        swappedPrimary = true;
+                    }
+                    AddSlot(use);
+                }
             if (_knife != null)
             {
                 AddSlot(_knife);

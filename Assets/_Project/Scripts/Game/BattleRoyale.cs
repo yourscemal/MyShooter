@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using MyShooter.AI;
 using MyShooter.Combat;
+using MyShooter.Core;
 using MyShooter.Player;
 using MyShooter.Weapons;
 using UnityEngine;
@@ -22,6 +23,9 @@ namespace MyShooter.Game
 
         [Header("Field")]
         [SerializeField] private int _botCount = 24;
+        [Tooltip("Squad size (you + teammates). Squadmates can't hurt each other, aren't targeted by each "
+            + "other's AI, and can revive each other. Squad 0 is the player's.")]
+        [SerializeField] private int _squadSize = 4;
         [SerializeField] private Vector3 _mapCenter = new(13f, 1f, -76f);
         [Tooltip("Radius around the map centre that bots and the player scatter into.")]
         [SerializeField] private float _spawnRadius = 110f;
@@ -99,7 +103,8 @@ namespace MyShooter.Game
         private void Start()
         {
             MatchState.CombatEnabled = false;
-            MatchState.FriendlyFire = true; // battle-royale is free-for-all: everyone can hurt everyone
+            MatchState.FriendlyFire = true;   // cross-squad it's a free-for-all (squadmates are protected separately)
+            MatchState.AllowDownState = true; // squads: a knock with a living squadmate is revivable, not lethal
             MatchState.Paused = false;
             Spectating = false;
             PlayerPlacement = 0;
@@ -335,7 +340,13 @@ namespace MyShooter.Game
             if (!_player.TryGetComponent(out _playerCombatant))
                 _playerCombatant = _player.AddComponent<Combatant>();
             _playerCombatant.Team = Team.A;
-            _playerCombatant.DisplayName = "You";
+            _playerCombatant.SquadId = 0; // the player's squad
+            _playerCombatant.DisplayName = GameSettings.PlayerName;
+
+            // The player can be knocked & revived, and can revive downed squadmates (the player isn't a
+            // prefab, so the squad-mechanic component is attached here in code).
+            if (_player.GetComponent<DownedController>() == null)
+                _player.AddComponent<DownedController>();
 
             if (TryGroundPoint(out Vector3 spawn))
                 _player.transform.position = spawn + Vector3.up * 1.1f;
@@ -346,15 +357,18 @@ namespace MyShooter.Game
 
         private void SpawnField()
         {
+            int squadSize = Mathf.Max(1, _squadSize);
             for (int i = 0; i < _botCount; i++)
             {
                 if (!TryGroundPoint(out Vector3 pos))
                     continue;
-                SpawnBot(pos, $"Player {i + 2}");
+                // Fill squad 0 first (player occupies slot 0), then squad 1, 2, … of squadSize each.
+                int squad = (i + 1) / squadSize;
+                SpawnBot(pos, $"Player {i + 2}", squad);
             }
         }
 
-        private void SpawnBot(Vector3 groundPosition, string displayName)
+        private void SpawnBot(Vector3 groundPosition, string displayName, int squadId)
         {
             var go = new GameObject($"BR_{displayName}");
             // Spawn high so the bot parachutes down to its ground spot — the sky fills with drops at start.
@@ -371,10 +385,12 @@ namespace MyShooter.Game
             go.AddComponent<Health>();
             var combatant = go.AddComponent<Combatant>();
             combatant.DisplayName = displayName;
+            combatant.SquadId = squadId;
 
             var bot = go.AddComponent<EnemyBot>();
-            // Alternate nominal teams so the body-tag colours vary; FFA makes everyone hostile anyway.
-            bot.SetTeam(UnityEngine.Random.value < 0.5f ? Team.A : Team.B);
+            // Name-tag colour conveys squad allegiance: the player's squad (0) reads as allies (blue), every
+            // other squad as hostile (red). Hostility itself is squad-based (squadmates protected), not team.
+            bot.SetTeam(squadId == 0 ? Team.A : Team.B);
             bot.SetFreeForAll(true);
             bot.SetPermadeath(true);
 
@@ -465,27 +481,31 @@ namespace MyShooter.Game
             PlayersRemaining = Combatant.AliveTotal();
             AliveChanged?.Invoke(PlayersRemaining);
 
+            // Win/placement resolve on SQUADS remaining, not individuals — your squad wins by being the last
+            // one in the match. A downed (not eliminated) player still counts as alive, so being knocked
+            // never ends the round.
+            int squadsLeft = Combatant.SquadsAlive();
             bool playerAlive = _playerCombatant != null && _playerCombatant.IsAlive;
 
             if (playerAlive)
             {
-                if (info.HitPoint != Vector3.zero) DropDeathLoot(info.HitPoint); // a bot fell — drop its gear
-                if (PlayersRemaining <= 1) EndMatch(true);                       // last one standing — winner
+                if (info.HitPoint != Vector3.zero) DropDeathLoot(info.HitPoint); // someone fell — drop their gear
+                if (squadsLeft <= 1) EndMatch(true);                             // last squad standing — victory
             }
             else if (!Spectating)
             {
-                // The player was eliminated: record placement, spectate, and let the match resolve.
+                // The player was eliminated: record squad placement, spectate, and let the match resolve.
                 Spectating = true;
-                PlayerPlacement = PlayersRemaining + 1;
+                PlayerPlacement = Mathf.Max(1, squadsLeft);
                 PlayerEliminated?.Invoke(PlayerPlacement, TotalPlayers);
                 _spectate = _player.GetComponent<SpectateController>();
                 if (_spectate == null) _spectate = _player.AddComponent<SpectateController>();
                 _spectate.Begin();
-                if (PlayersRemaining <= 1) EndMatch(false);
+                if (squadsLeft <= 1) EndMatch(false);
             }
-            else if (PlayersRemaining <= 1)
+            else if (squadsLeft <= 1)
             {
-                EndMatch(false); // a bot won while we watched
+                EndMatch(false); // another squad won while we watched
             }
         }
 

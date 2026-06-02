@@ -53,6 +53,17 @@ day one to run on **desktop (keyboard/mouse + gamepad) and mobile (touch)** from
 | Fire | `LMB` | RT | Button |
 | Aim | `RMB` | LT | Button |
 | Reload | `R` | X / Square | Button |
+| Swap weapon | `Q` | North | Button |
+| Grenade | `G` | RB | Button |
+| Interact / pick up | `E` | D-pad ↑ | Button |
+| **Revive squadmate** | hold `E` near a downed ally | hold D-pad ↑ | hold Button |
+| Use item (heal/armour) | `H` | D-pad ↓ | Button |
+| Map (tactical screen + inventory) | `Tab` | Select | Button |
+| **Ping** (enemy / loot / location) | `Z` / `MMB` | D-pad → | Button |
+
+> **Revive & downed:** in battle royale you and your bot squadmates form a squad — a lethal hit while a
+> squadmate is alive **knocks** you (crawl + bleed out) instead of killing; a squadmate revives you by
+> holding `E`, and enemies finish a downed target. The squad is only out when every member is eliminated.
 
 > **Preview the mobile touch HUD on desktop:** select `GameSystems` in the Hierarchy and tick
 > **Always Show** on the `Mobile Controls HUD` component, then press Play. On real touch devices

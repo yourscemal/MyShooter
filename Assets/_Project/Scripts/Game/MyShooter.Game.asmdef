@@ -2,6 +2,7 @@
     "name": "MyShooter.Game",
     "rootNamespace": "MyShooter.Game",
     "references": [
+        "MyShooter.Core",
         "MyShooter.Combat",
         "MyShooter.AI",
         "MyShooter.Weapons",

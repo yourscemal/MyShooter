@@ -20,6 +20,10 @@ namespace MyShooter.UI
         private InputReader _input;
         private Transform _player;
         private ZoneController _zone;
+        private PlayerLoadout _loadout;
+        private PlayerInventory _inventory;
+        private GrenadeThrower _grenades;
+        private Text _invText;
         private Vector3 _worldCenter;
         private float _worldExtent = 160f;
         private Font _font;
@@ -36,6 +40,9 @@ namespace MyShooter.UI
         {
             var loadout = FindFirstObjectByType<PlayerLoadout>();
             _input = loadout != null ? loadout.Input : null;
+            _loadout = loadout;
+            _inventory = FindFirstObjectByType<PlayerInventory>();
+            _grenades = FindFirstObjectByType<GrenadeThrower>();
             _player = GameObject.FindGameObjectWithTag("Player")?.transform;
             _zone = FindFirstObjectByType<ZoneController>();
             if (_zone != null) { _worldCenter = _zone.Center; _worldExtent = Mathf.Max(80f, _zone.CurrentRadius * 1.25f); }
@@ -54,6 +61,48 @@ namespace MyShooter.UI
         {
             _open = !_open;
             _root.SetActive(_open);
+            if (_open) RefreshInventory();
+        }
+
+        /// <summary>Composes the loadout/inventory sidebar text from the player's current gear.</summary>
+        private void RefreshInventory()
+        {
+            if (_invText == null) return;
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("<b><color=#FFB04D>LOADOUT</color></b>\n");
+            int listed = 0;
+            if (_loadout != null && _loadout.Weapons != null)
+            {
+                var weapons = _loadout.Weapons;
+                for (int i = 0; i < weapons.Length; i++)
+                {
+                    var w = weapons[i];
+                    if (w == null) continue;
+                    bool active = i == _loadout.ActiveSlot;
+                    int atts = active && _loadout.ActiveAttachments != null ? _loadout.ActiveAttachments.Count : 0;
+                    string rarity = MyShooter.Weapons.RarityPalette.Hex(w.Rarity);
+                    string tag = active ? "  <color=#7ED957>◄ EQUIPPED</color>" : "";
+                    string att = atts > 0 ? $"  <color=#FFB000>+{atts}</color>" : "";
+                    sb.AppendLine($"<color=#{rarity}>{w.DisplayName.ToUpperInvariant()}</color>{att}{tag}");
+                    listed++;
+                }
+            }
+            // Fallback for scenes that equip the weapon directly (no loadout slots) so the panel is never blank.
+            if (listed == 0)
+            {
+                var weapon = FindFirstObjectByType<MyShooter.Weapons.Weapon>();
+                if (weapon != null && weapon.Config != null)
+                    sb.AppendLine($"<color=#{MyShooter.Weapons.RarityPalette.Hex(weapon.Config.Rarity)}>"
+                        + $"{weapon.Config.DisplayName.ToUpperInvariant()}</color>  <color=#7ED957>◄ EQUIPPED</color>");
+            }
+            sb.AppendLine("\n<b><color=#FFB04D>ITEMS</color></b>\n");
+            int meds = _inventory != null ? _inventory.HealCount : 0;
+            int armor = _inventory != null ? _inventory.ArmorCount : 0;
+            int nades = _grenades != null ? _grenades.Count : 0;
+            sb.AppendLine($"<color=#73D96B>MEDS</color>   x{meds}");
+            sb.AppendLine($"<color=#5FB0FF>ARMOR</color>  x{armor}");
+            sb.AppendLine($"<color=#C8CCD2>GRENADES</color> x{nades}");
+            _invText.text = sb.ToString();
         }
 
         private void Update()
@@ -139,6 +188,37 @@ namespace MyShooter.UI
             var nub = MakeChild(_self, new Color(0.4f, 0.8f, 1f), _disc);
             nub.sizeDelta = new Vector2(8f, 14f);
             nub.anchoredPosition = new Vector2(0f, 12f);
+
+            BuildInventory();
+        }
+
+        /// <summary>Right-hand loadout/inventory sidebar on the tactical screen (PUBG/Warzone-style).</summary>
+        private void BuildInventory()
+        {
+            var panelGo = new GameObject("InventoryPanel", typeof(RectTransform), typeof(Image));
+            panelGo.transform.SetParent(_root.transform, false);
+            var prt = panelGo.GetComponent<RectTransform>();
+            prt.anchorMin = prt.anchorMax = prt.pivot = new Vector2(1f, 0.5f);
+            prt.anchoredPosition = new Vector2(-60f, 0f);
+            prt.sizeDelta = new Vector2(440f, 620f);
+            panelGo.GetComponent<Image>().color = new Color(0.08f, 0.1f, 0.13f, 0.95f);
+
+            var accent = new GameObject("Accent", typeof(RectTransform), typeof(Image));
+            accent.transform.SetParent(prt, false);
+            var art = accent.GetComponent<RectTransform>();
+            art.anchorMin = new Vector2(0f, 1f); art.anchorMax = new Vector2(1f, 1f); art.pivot = new Vector2(0.5f, 1f);
+            art.sizeDelta = new Vector2(0f, 5f); art.anchoredPosition = Vector2.zero;
+            accent.GetComponent<Image>().color = new Color(1f, 0.45f, 0.12f, 1f);
+
+            var go = new GameObject("InvText", typeof(RectTransform));
+            go.transform.SetParent(prt, false);
+            _invText = go.AddComponent<Text>();
+            _invText.font = _font; _invText.fontSize = 28; _invText.alignment = TextAnchor.UpperLeft;
+            _invText.color = Color.white; _invText.raycastTarget = false; _invText.supportRichText = true;
+            _invText.horizontalOverflow = HorizontalWrapMode.Wrap; _invText.verticalOverflow = VerticalWrapMode.Overflow;
+            var irt = _invText.rectTransform;
+            irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one;
+            irt.offsetMin = new Vector2(30f, 24f); irt.offsetMax = new Vector2(-24f, -36f);
         }
 
         private RectTransform MakeRing(Color c)

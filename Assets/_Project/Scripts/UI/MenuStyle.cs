@@ -20,7 +20,23 @@ namespace MyShooter.UI
         public static readonly Color Muted = new(0.55f, 0.58f, 0.64f, 1f);
 
         private static Sprite _gradient;
+        private static Sprite _hGradient;
         private static Sprite _vignette;
+
+        /// <summary>A reusable horizontal gradient sprite (left→right). Cached after first build. Used to
+        /// darken the menu side of the screen so text stays readable over the 3D character.</summary>
+        public static Sprite HorizontalGradient(Color left, Color right)
+        {
+            if (_hGradient != null)
+                return _hGradient;
+            const int w = 256;
+            var tex = new Texture2D(w, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < w; x++)
+                tex.SetPixel(x, 0, Color.Lerp(left, right, x / (float)(w - 1)));
+            tex.Apply();
+            _hGradient = Sprite.Create(tex, new Rect(0, 0, w, 1), new Vector2(0.5f, 0.5f), 100f);
+            return _hGradient;
+        }
 
         /// <summary>A reusable vertical gradient sprite (top→bottom). Cached after first build.</summary>
         public static Sprite VerticalGradient(Color top, Color bottom)

@@ -19,6 +19,7 @@ namespace MyShooter.Combat
     public class Combatant : MonoBehaviour
     {
         [SerializeField] private Team _team;
+        [SerializeField] private int _squadId = -1;
 
         /// <summary>The team this combatant fights for. Settable so spawners can assign it at runtime.</summary>
         public Team Team
@@ -27,14 +28,36 @@ namespace MyShooter.Combat
             set => _team = value;
         }
 
+        /// <summary>
+        /// Battle-royale squad id (-1 = no squad / not a squads mode). Squadmates can't damage each other,
+        /// AI won't target them, and a knocked squadmate can be revived by another. Assigned by the mode.
+        /// </summary>
+        public int SquadId
+        {
+            get => _squadId;
+            set => _squadId = value;
+        }
+
         /// <summary>The health/damage interface on this object (used to check alive state).</summary>
         public IDamageable Damageable { get; private set; }
 
         /// <summary>Friendly name shown in the kill feed / scoreboard (defaults to the object name).</summary>
         public string DisplayName { get; set; }
 
-        /// <summary>True while this combatant exists and its health is alive.</summary>
+        /// <summary>True while this combatant exists and its health is alive (standing OR downed — both are
+        /// still "in the match" until truly eliminated).</summary>
         public bool IsAlive => Damageable != null && Damageable.IsAlive;
+
+        /// <summary>True only while standing (alive and not knocked down).</summary>
+        public bool IsStanding => IsAlive && (_health == null || !_health.IsDowned);
+
+        /// <summary>True while knocked into the downed state (revivable / finishable).</summary>
+        public bool IsDowned => _health != null && _health.IsDowned;
+
+        /// <summary>The <see cref="Health"/> on this object, if its damageable is one (else null).</summary>
+        public Health Health => _health;
+
+        private Health _health;
 
         private static readonly List<Combatant> _all = new();
 
@@ -44,8 +67,64 @@ namespace MyShooter.Combat
         private void Awake()
         {
             Damageable = GetComponent<IDamageable>();
+            _health = Damageable as Health;
             if (string.IsNullOrEmpty(DisplayName))
                 DisplayName = name;
+        }
+
+        // ---- squads (battle-royale) ------------------------------------------------------
+
+        /// <summary>True if both objects resolve to combatants in the same (valid) squad.</summary>
+        public static bool SameSquad(GameObject a, GameObject b)
+        {
+            if (a == null || b == null) return false;
+            Combatant ca = a.GetComponentInParent<Combatant>();
+            Combatant cb = b.GetComponentInParent<Combatant>();
+            return ca != null && cb != null && ca._squadId >= 0 && ca._squadId == cb._squadId;
+        }
+
+        /// <summary>True if any other member of this combatant's squad is still in the match (standing or downed).</summary>
+        public bool HasLivingSquadmate()
+        {
+            if (_squadId < 0) return false;
+            for (int i = 0; i < _all.Count; i++)
+            {
+                Combatant c = _all[i];
+                if (c != null && c != this && c._squadId == _squadId && c.IsAlive)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>Number of distinct squads with at least one member still in the match (battle-royale placement).</summary>
+        public static int SquadsAlive()
+        {
+            var seen = new HashSet<int>();
+            int soloAlive = 0;
+            for (int i = 0; i < _all.Count; i++)
+            {
+                Combatant c = _all[i];
+                if (c == null || !c.IsAlive) continue;
+                if (c._squadId >= 0) seen.Add(c._squadId);
+                else soloAlive++;
+            }
+            return seen.Count + soloAlive;
+        }
+
+        /// <summary>Nearest downed squadmate of <paramref name="self"/> within range (a revive candidate), or null.</summary>
+        public static Combatant FindNearestDownedSquadmate(Combatant self, Vector3 from, float maxDistance)
+        {
+            if (self == null || self._squadId < 0) return null;
+            Combatant best = null;
+            float bestSqr = maxDistance * maxDistance;
+            for (int i = 0; i < _all.Count; i++)
+            {
+                Combatant c = _all[i];
+                if (c == null || c == self || c._squadId != self._squadId || !c.IsDowned) continue;
+                float sqr = (c.transform.position - from).sqrMagnitude;
+                if (sqr <= bestSqr) { bestSqr = sqr; best = c; }
+            }
+            return best;
         }
 
         /// <summary>Count of living combatants on the given team (for the scoreboard).</summary>
@@ -102,6 +181,8 @@ namespace MyShooter.Combat
                 Combatant c = _all[i];
                 if (c == null || c == self || !c.IsAlive)
                     continue;
+                if (self != null && c._squadId >= 0 && c._squadId == self._squadId)
+                    continue; // never target a squadmate
                 float sqr = (c.transform.position - from).sqrMagnitude;
                 if (sqr <= bestSqr)
                 {

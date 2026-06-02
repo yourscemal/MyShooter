@@ -13,13 +13,17 @@ Assets/_Project/
     Core/    [MyShooter.Core]      PlatformService      # device/platform queries (touch vs desktop)
     Input/   [MyShooter.Input]     InputReader (SO)     # single cross-platform input source of truth
     Combat/  [MyShooter.Combat]    Health / IDamageable / DamageInfo / TargetDummy
+                                   Combatant (teams + squads) / MatchState / CombatEvents (global hit/kill bus)
     Weapons/ [MyShooter.Weapons]   WeaponConfig (SO) / Weapon  # data-driven hitscan weapon
+                                   WeaponDatabase (SO, Resources) — code-resolved weapon registry
     AI/      [MyShooter.AI]        EnemyBot  # senses / chases / shoots back, killable + respawns
     Audio/   [MyShooter.Audio]     ProceduralSfx  # runtime-synthesized placeholder SFX (no assets)
     Level/   [MyShooter.Level]     ArenaBuilder / Atmosphere  # runtime greybox map + sky/fog/light
     Player/  [MyShooter.Player]    FirstPersonController / PlayerWeapons / WeaponViewmodel / PlayerRespawn
-                                   CameraFeel (headbob/shake/dip) / PlayerAudio (fire/steps/land/hurt)
-    UI/      [MyShooter.UI]        MobileControlsHUD / CombatHUD / Virtual{Joystick,TouchLook,Button}
+                                   CameraFeel (headbob/shake/dip) / PlayerAudio / DownedController (squad DBNO)
+    Game/    [MyShooter.Game]      BattleRoyale (squads) / FreeForAll / TeamDeathmatch / ZoneController …
+    UI/      [MyShooter.UI]        MainMenuController (3D char front-end) / CombatHUD / CombatFeedHUD (juice)
+                                   DownedHud / PingHud / FullMap (+ inventory) / GameplayOverlaySpawner / Virtual{…}
   Tests/
     EditMode/[MyShooter.Tests.EditMode] InputReaderTests / HealthTests  # NUnit edit-mode tests
   Settings/  InputReader.asset     # shared input asset referenced by player + HUD
@@ -214,7 +218,53 @@ migrate later — the call sites don't change when authored assets replace the g
   **PLAY AGAIN** (reload scene) and **QUIT TO MENU** (load MainMenu) buttons, freeing the cursor (and creating
   an Input-System `EventSystem` if the scene lacks one). Verified: Quit returns to MainMenu.
 - [ ] Next BR-feel items: cinematic post-processing in all gameplay scenes (currently Alley-only), Exo Gray
-  textured soldiers for bots, kill feed + hitmarkers + damage numbers, drop-zone/map readability from altitude.
+  textured soldiers for bots, drop-zone/map readability from altitude. (Kill feed + hitmarkers + damage
+  numbers ✅ — see the AAA front-end + BR depth pass below.)
+
+### ✅ AAA front-end + BR depth pass (menu, loadout, juice, squads/DBNO, ping, inventory)
+A large pass bringing the front-end and battle royale up to genre-standard feel. All built in code (no
+prefabs), data-driven, and verified in Play via the MCP bridge.
+
+- [x] **Warzone/CS-style front-end** (`MainMenuController`, UI) — replaces the flat panel selector with a
+  3D character front-end: the rigged `Resources/Soldier` posed on a lit studio stage (key/rim/fill lights +
+  a dark pedestal + fog), framed by the menu camera and tinted olive-drab to match in-game bots. Over it: an
+  editable **callsign** plate + avatar chip (top-left, persisted), the **MYSHOOTER** brand, a row of
+  **game-mode cards** (BATTLE ROYALE / FREE-FOR-ALL / TEAM DEATHMATCH; TDM reveals a map-card row), a big
+  **PLAY**, and **LOADOUT / SETTINGS / QUIT**. The soldier holds — and live-swaps — the selected primary.
+- [x] **Loadout screen + `WeaponDatabase`** — a LOADOUT overlay lists selectable primaries (from a new
+  code-resolved `Resources/WeaponDatabase.asset`, the same "one diffable asset" pattern as `SfxBank`) with
+  rarity accents and DMG/RPM/MAG stat bars. The choice persists (`GameSettings.SelectedWeapon`) and
+  `PlayerLoadout` seeds it as the starting primary at spawn in TDM/FFA (battle-royale stays scavenge-only).
+  `GameSettings` gained `PlayerName` + `SelectedWeapon`.
+- [x] **Combat juice** (`CombatEvents` bus in Combat + `CombatFeedHUD` in UI) — `Health` raises a global
+  `CombatEvents.Hit`/`Kill` on every applied hit (allocation-free struct), so feedback needs no per-target
+  wiring. The auto-spawned `CombatFeedHUD` renders **floating damage numbers** over enemies you hit, a
+  top-right **kill feed** (your kills in green, your deaths in red, names resolved via `Combatant`/your
+  callsign), a **kill-confirm** marker + ascending ding, and a **damage-direction** indicator that arcs
+  toward whoever is shooting you. (The base per-shot hitmarker stays on `CombatHUD`.)
+- [x] **Squads + down-but-not-out** (Combat + Player + AI + Game + UI) — battle royale is now **squads**
+  (`Combatant.SquadId`; the player + bot teammates form squad 0, the field fills squads of `_squadSize`).
+  Squadmates can't damage each other and AI never targets them. A would-be-lethal hit on someone with a
+  living squadmate **knocks** them instead of killing (`MatchState.AllowDownState`): `Health` enters a
+  revivable **downed** state with a bleed-out pool that drains over ~30 s. The player crawls
+  (`FirstPersonController.Downed` → low speed/height, no sprint/slide/jump/fire) and sees a **DOWNED** HUD
+  (`DownedHud`: banner + bleed bar + blood vignette). A standing squadmate **revives** by holding Interact
+  (`DownedController` for the player; `EnemyBot` does the same for bots — moves to a downed squadmate and
+  channels a revive). Enemies **finish** a downed target by chipping the bleed pool to zero. Win/placement
+  now resolve on **squads remaining** (`Combatant.SquadsAlive()`), and being knocked never ends the round.
+- [x] **Ping system** (`PingHud`, UI + `InputReader.Ping`) — a contextual ping (middle-mouse / Z / gamepad
+  dpad-right, or `TriggerVirtualPing` for mobile) ray-casts from the view and drops a marker classified by
+  what it hits: red **ENEMY**, blue **LOOT**, or a neutral location ping. Markers are screen-tracked (visible
+  through walls), show distance, edge-clamp with an "off-screen" tag when out of view, auto-expire, and blip.
+- [x] **Tactical-map inventory** (`FullMap`) — the Tab map gained a right-hand **loadout/inventory** sidebar:
+  carried weapons (rarity-coloured, active marked, attachment count) and MEDS / ARMOR / GRENADES counts,
+  alongside the existing north-up map with current+next storm circles and blips.
+- [x] **Robust overlay spawn** (`GameplayOverlaySpawner`) — the gameplay overlay (pause, minimap, full map,
+  drop HUD, combat feed, downed HUD, ping) previously did a one-shot `Player`-tag check at `sceneLoaded` and
+  bailed if the player wasn't active yet — which **missed battle royale**, where the player activates a few
+  frames late (into the skydive). It now waits for the player (timing out on front-end scenes), so the
+  overlay reliably appears in every gameplay mode.
+- New input: **Z / middle-mouse / dpad-right** = ping; **hold E** (Interact) near a downed squadmate = revive.
 
 ### ✅ Combat/UX systems pass (landed alongside Phase 3)
 - [x] **Knife is a real melee** — `WeaponConfig.Class` (Ranged/Melee); melee carries no ammo, fires no

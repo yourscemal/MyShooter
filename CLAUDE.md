@@ -219,6 +219,12 @@ On-screen touch UI ─► Virtual* API ─────┘
   to fire (`TryFire`). `PlayerWeapons` (Player assembly) is the player-specific glue: input → fire,
   recoil → `FirstPersonController.AddRecoil`, aim → camera FOV. This keeps `Weapon` reusable for AI later.
 - **Damage flows through `IDamageable`** (Combat). Weapons never reference `Health` directly.
+- **Combat feedback is a global bus:** `Health` raises `CombatEvents.Hit`/`Kill` (Combat) on every applied
+  hit (allocation-free struct). UI juice — kill feed, floating damage numbers, kill-confirm, damage-direction
+  in `CombatFeedHUD` — subscribes to that bus, never to each `Health`, so a new damageable feeds it for free.
+- **Selectable weapons are code-resolved:** they live in `WeaponDatabase` (`Resources/WeaponDatabase.asset`);
+  the menu loadout and `PlayerLoadout` resolve a `WeaponConfig` by name from it (the same "one diffable asset"
+  pattern as `SfxBank`). Don't hardcode weapon lists or per-scene-wire them on the player.
 - **Pooling:** tracers and impacts use `UnityEngine.Pool.ObjectPool` — never `Instantiate`/`Destroy` per shot.
 - **Self-hit:** shots ray-cast from the camera, which sits inside the player's `CharacterController`
   capsule; Unity ignores colliders the ray starts inside, so no explicit self-exclusion is needed.
@@ -235,6 +241,16 @@ On-screen touch UI ─► Virtual* API ─────┘
   `CombatHUD` shows player HP and flashes red on damage.
 - Both bots and targets are killable `IDamageable`s; the same weapon raycast damages either. New
   damageable entities just need a `Health` (or any `IDamageable`) on/above a collider.
+- **Squads & down-but-not-out (battle royale):** `Combatant.SquadId` groups the player + bot teammates;
+  squadmates can't damage each other (checked in `Health` before the team rule) and AI never targets them.
+  With `MatchState.AllowDownState`, a would-be-lethal hit on someone who still has a living squadmate
+  **knocks** them into a revivable bleed-out (`Health.IsDowned`) instead of killing. The player crawls via
+  `FirstPersonController.Downed`; `DownedController` (player) and `EnemyBot` (bots) channel revives by holding
+  Interact near a downed squadmate; enemies finish a downed target by draining its bleed pool. Win/placement
+  resolve on `Combatant.SquadsAlive()` — being knocked never ends the round. Keep AI free of Player deps.
+- **Gameplay overlay** (pause, minimap, full map + inventory, drop HUD, combat feed, downed HUD, ping) is
+  auto-spawned by `GameplayOverlaySpawner`, which **waits** for a `Player`-tagged object before building (BR
+  activates the player a few frames late into the skydive) and times out on front-end scenes. Add new HUDs there.
 
 ### Camera feel & audio (Phase 3)
 
