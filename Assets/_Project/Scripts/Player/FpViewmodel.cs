@@ -382,9 +382,10 @@ namespace MyShooter.Player
             pos += Vector3.back * (kick * 0.04f);
             rot *= Quaternion.Euler(-kick * 7f, 0f, 0f);
 
-            // Aim-in: the FOV zoom (PlayerWeapons) does the actual aiming — here we only settle the gun
-            // slightly toward centre and DOWN so it frames the shot without covering the crosshair.
-            pos += new Vector3(-_mountedBaseLocalPos.x * 0.3f, -0.035f, 0f) * _mountAds;
+            // Aim-in: the arms animation already raises the weapon to the aim line and the gun follows it
+            // (so it stays in the hands — no gap). We only push it slightly FORWARD along the barrel so it
+            // recedes a bit instead of ballooning over the screen; no vertical shift that would detach it.
+            pos += new Vector3(0f, 0f, 0.05f) * _mountAds;
 
             // Reload: dip and tilt the weapon down out of the aim line.
             pos += Vector3.down * (0.05f * _mountReload);

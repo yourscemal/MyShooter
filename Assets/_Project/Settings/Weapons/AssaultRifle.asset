@@ -39,7 +39,7 @@ MonoBehaviour:
   MuzzleLocalPosition: {x: 0, y: 0.02, z: 0.3}
   UseRiggedFpArms: 0
   FpRecenter: 1
-  FpModelScale: 0.03
+  FpModelScale: 0.027
   FpPositionOffset: {x: 0, y: 0.06, z: 0.06}
   FpEulerOffset: {x: 0, y: -8, z: 0}
   HipLocalPosition: {x: 0.18, y: -0.18, z: 0.34}
