@@ -45,12 +45,13 @@ namespace MyShooter.Weapons
                 foreach (var r in model.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
             }
 
-            // Glow so it reads as lootable.
+            // Glow tinted by rarity so loot quality reads at a glance.
+            Color glow = RarityPalette.Of(config.Rarity);
             var light = go.AddComponent<Light>();
             light.type = LightType.Point;
-            light.color = new Color(1f, 0.8f, 0.4f);
+            light.color = glow;
             light.range = 3.5f;
-            light.intensity = 1.4f;
+            light.intensity = 1.4f + (int)config.Rarity * 0.5f; // brighter for higher tiers
             return pickup;
         }
 

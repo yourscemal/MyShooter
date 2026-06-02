@@ -22,6 +22,7 @@ namespace MyShooter.UI
         [SerializeField] private PlayerLoadout _loadout;
         [SerializeField] private GrenadeThrower _grenades;
         [SerializeField] private PlayerLooter _looter;
+        [SerializeField] private PlayerInventory _inventory;
         [SerializeField] private Color _crosshairColor = new(1f, 1f, 1f, 0.8f);
         [SerializeField] private Color _hitmarkerColor = new(1f, 0.3f, 0.3f, 1f);
 
@@ -34,6 +35,8 @@ namespace MyShooter.UI
         private Text _ammoText;
         private Text _weaponNameText;
         private Text _grenadeCountText;
+        private Text _consumableText;
+        private Text _usingText;
         private Text _healthNumber;
         private RectTransform _healthFill;
         private RectTransform _armorFill;
@@ -61,6 +64,8 @@ namespace MyShooter.UI
             if (_loadout == null) _loadout = FindFirstObjectByType<PlayerLoadout>();
             if (_grenades == null) _grenades = FindFirstObjectByType<GrenadeThrower>();
             if (_looter == null) _looter = FindFirstObjectByType<PlayerLooter>();
+            if (_inventory == null && _playerHealth != null) _inventory = _playerHealth.GetComponent<PlayerInventory>();
+            if (_inventory == null) _inventory = FindFirstObjectByType<PlayerInventory>();
 
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (_font == null) _font = Font.CreateDynamicFontFromOSFont("Arial", 24);
@@ -93,6 +98,12 @@ namespace MyShooter.UI
             }
             if (_looter != null)
                 _looter.PromptChanged += OnPrompt;
+            if (_inventory != null)
+            {
+                _inventory.Changed += OnInventoryChanged;
+                _inventory.UsingChanged += OnUsing;
+                OnInventoryChanged();
+            }
         }
 
         private void OnDestroy()
@@ -118,6 +129,23 @@ namespace MyShooter.UI
                 _grenades.CountChanged -= OnGrenadeCount;
             if (_looter != null)
                 _looter.PromptChanged -= OnPrompt;
+            if (_inventory != null)
+            {
+                _inventory.Changed -= OnInventoryChanged;
+                _inventory.UsingChanged -= OnUsing;
+            }
+        }
+
+        private void OnInventoryChanged()
+        {
+            if (_consumableText == null || _inventory == null) return;
+            _consumableText.text =
+                $"<color=#73D96B>MEDS {_inventory.HealCount}</color>   <color=#5FB0FF>ARMOR {_inventory.ArmorCount}</color>   <size=18><color=#9AA0A8>[H] use</color></size>";
+        }
+
+        private void OnUsing(bool using_)
+        {
+            if (_usingText != null) _usingText.enabled = using_;
         }
 
         private void OnPrompt(string text)
@@ -199,7 +227,11 @@ namespace MyShooter.UI
             WeaponConfig cfg = _weapon != null ? _weapon.Config : null;
             if (cfg == null) { _weaponNameText.text = ""; return; }
             string mode = cfg.IsMelee ? "MELEE" : cfg.FireMode == FireMode.Auto ? "AUTO" : "SEMI";
-            _weaponNameText.text = $"{cfg.DisplayName.ToUpperInvariant()}  <size=20><color=#9AA0A8>{mode}</color></size>";
+            string rarity = RarityPalette.Hex(cfg.Rarity);
+            int atts = _loadout != null && _loadout.ActiveAttachments != null ? _loadout.ActiveAttachments.Count : 0;
+            string attStr = atts > 0 ? $"  <size=18><color=#FFB000>+{atts}</color></size>" : "";
+            _weaponNameText.text =
+                $"<color=#{rarity}>{cfg.DisplayName.ToUpperInvariant()}</color>  <size=20><color=#9AA0A8>{mode}</color></size>{attStr}";
         }
 
         // ---- weapon slots ----------------------------------------------------------------
@@ -267,7 +299,25 @@ namespace MyShooter.UI
             BuildAmmo(root);
             BuildWeaponSlots(root);
             BuildGrenade(root);
+            BuildConsumables(root);
             BuildPrompt(root);
+        }
+
+        private void BuildConsumables(RectTransform parent)
+        {
+            _consumableText = MakeText(parent, "Consumables", "", 30, TextAnchor.LowerLeft, Color.white);
+            var rt = _consumableText.rectTransform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 0f);
+            rt.anchoredPosition = new Vector2(56f, 190f);
+            rt.sizeDelta = new Vector2(460f, 40f);
+
+            _usingText = MakeText(parent, "Using", "USING…", 40, TextAnchor.MiddleCenter, new Color(0.7f, 0.95f, 0.7f));
+            _usingText.fontStyle = FontStyle.Bold;
+            var urt = _usingText.rectTransform;
+            urt.anchorMin = urt.anchorMax = urt.pivot = new Vector2(0.5f, 0.5f);
+            urt.anchoredPosition = new Vector2(0f, -160f);
+            urt.sizeDelta = new Vector2(500f, 50f);
+            _usingText.enabled = false;
         }
 
         private void BuildPrompt(RectTransform parent)

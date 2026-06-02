@@ -43,6 +43,10 @@ namespace MyShooter.GameInput
         public event Action InteractPerformed;
         /// <summary>Raised on Escape / gamepad Start — toggles the in-game pause menu.</summary>
         public event Action MenuTogglePerformed;
+        /// <summary>Raised on the use-item key (heal/armour). </summary>
+        public event Action UsePerformed;
+        /// <summary>Raised on the map key (Tab) — toggles the full-screen map.</summary>
+        public event Action MapTogglePerformed;
 
         // ---- Continuous axes (polled by gameplay each frame) -----------------------------
 
@@ -83,7 +87,7 @@ namespace MyShooter.GameInput
         // ---- Backing input actions -------------------------------------------------------
         private InputActionAsset _asset;
         private InputActionMap _playerMap;
-        private InputAction _move, _look, _jump, _sprint, _crouch, _fire, _aim, _reload, _swapWeapon, _grenade, _interact, _menu;
+        private InputAction _move, _look, _jump, _sprint, _crouch, _fire, _aim, _reload, _swapWeapon, _grenade, _interact, _menu, _use, _map;
         private bool _callbacksHooked;
         private bool _lookFromPointer;
 
@@ -192,6 +196,14 @@ namespace MyShooter.GameInput
             _menu = _playerMap.AddAction("Menu", InputActionType.Button);
             _menu.AddBinding("<Keyboard>/escape");
             _menu.AddBinding("<Gamepad>/start");
+
+            _use = _playerMap.AddAction("Use", InputActionType.Button);
+            _use.AddBinding("<Keyboard>/h");
+            _use.AddBinding("<Gamepad>/dpad/down");
+
+            _map = _playerMap.AddAction("Map", InputActionType.Button);
+            _map.AddBinding("<Keyboard>/tab");
+            _map.AddBinding("<Gamepad>/select");
         }
 
         private void HookCallbacks()
@@ -203,6 +215,8 @@ namespace MyShooter.GameInput
             _grenade.performed += OnGrenade;
             _interact.performed += OnInteract;
             _menu.performed += OnMenu;
+            _use.performed += OnUse;
+            _map.performed += OnMap;
             _callbacksHooked = true;
         }
 
@@ -215,6 +229,8 @@ namespace MyShooter.GameInput
             _grenade.performed -= OnGrenade;
             _interact.performed -= OnInteract;
             _menu.performed -= OnMenu;
+            _use.performed -= OnUse;
+            _map.performed -= OnMap;
             _callbacksHooked = false;
         }
 
@@ -224,6 +240,8 @@ namespace MyShooter.GameInput
         private void OnGrenade(InputAction.CallbackContext _) => GrenadePerformed?.Invoke();
         private void OnInteract(InputAction.CallbackContext _) => InteractPerformed?.Invoke();
         private void OnMenu(InputAction.CallbackContext _) => MenuTogglePerformed?.Invoke();
+        private void OnUse(InputAction.CallbackContext _) => UsePerformed?.Invoke();
+        private void OnMap(InputAction.CallbackContext _) => MapTogglePerformed?.Invoke();
         private void OnLook(InputAction.CallbackContext ctx) => _lookFromPointer = ctx.control.device is Pointer;
 
         private static Vector2 ReadVector(InputAction action) =>
@@ -274,5 +292,7 @@ namespace MyShooter.GameInput
         public void TriggerVirtualGrenade() => GrenadePerformed?.Invoke();
         public void TriggerVirtualInteract() => InteractPerformed?.Invoke();
         public void TriggerVirtualMenu() => MenuTogglePerformed?.Invoke();
+        public void TriggerVirtualUse() => UsePerformed?.Invoke();
+        public void TriggerVirtualMap() => MapTogglePerformed?.Invoke();
     }
 }

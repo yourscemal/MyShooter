@@ -90,5 +90,15 @@ namespace MyShooter.Combat
             Armor = Mathf.Clamp(Armor + amount, 0f, _maxArmor);
             ArmorChanged?.Invoke(Armor, _maxArmor);
         }
+
+        /// <summary>Restores health (e.g. a bandage / med-kit), clamped to max. Returns true if any was applied.</summary>
+        public bool Heal(float amount)
+        {
+            if (amount <= 0f || Current >= _maxHealth || !IsAlive)
+                return false;
+            Current = Mathf.Min(_maxHealth, Current + amount);
+            Changed?.Invoke(Current, _maxHealth);
+            return true;
+        }
     }
 }

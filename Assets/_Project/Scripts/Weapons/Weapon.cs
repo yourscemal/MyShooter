@@ -27,6 +27,43 @@ namespace MyShooter.Weapons
         /// <summary>True when the equipped weapon is a melee (knife): no ammo, no tracer, short-reach swing.</summary>
         public bool IsMelee => _config != null && _config.IsMelee;
 
+        // Equipped attachments fold into the effective stats below (1 = no change when none fitted).
+        private WeaponAttachment[] _attachments = System.Array.Empty<WeaponAttachment>();
+        private float _dmgMul = 1f, _fireRateMul = 1f, _spreadMul = 1f, _recoilMul = 1f, _adsMul = 1f, _magMul = 1f;
+
+        /// <summary>The attachments fitted to the active weapon (read-only).</summary>
+        public System.Collections.Generic.IReadOnlyList<WeaponAttachment> Attachments => _attachments;
+
+        public float EffectiveDamage => _config != null ? _config.Damage * _dmgMul : 0f;
+        public int EffectiveMagazineSize => _config != null ? Mathf.Max(1, Mathf.RoundToInt(_config.MagazineSize * _magMul)) : 0;
+        public float EffectiveSecondsBetweenShots => _config != null ? _config.SecondsBetweenShots / Mathf.Max(0.01f, _fireRateMul) : 0f;
+        public float EffectiveSpread => _config != null ? _config.SpreadDegrees * _spreadMul : 0f;
+        public float EffectiveRecoilVertical => _config != null ? _config.RecoilVertical * _recoilMul : 0f;
+        public float EffectiveRecoilHorizontal => _config != null ? _config.RecoilHorizontal * _recoilMul : 0f;
+        public float EffectiveAdsTransitionSpeed => _config != null ? _config.AdsTransitionSpeed * _adsMul : 0f;
+
+        /// <summary>Sets the fitted attachments and recomputes the cached stat multipliers (one per slot).</summary>
+        public void SetAttachments(System.Collections.Generic.IReadOnlyList<WeaponAttachment> list)
+        {
+            _dmgMul = _fireRateMul = _spreadMul = _recoilMul = _adsMul = _magMul = 1f;
+            int n = list != null ? list.Count : 0;
+            var arr = new WeaponAttachment[n];
+            for (int i = 0; i < n; i++)
+            {
+                WeaponAttachment a = list[i];
+                arr[i] = a;
+                if (a == null) continue;
+                _dmgMul *= a.DamageMultiplier;
+                _fireRateMul *= a.FireRateMultiplier;
+                _spreadMul *= a.SpreadMultiplier;
+                _recoilMul *= a.RecoilMultiplier;
+                _adsMul *= a.AdsSpeedMultiplier;
+                _magMul *= a.MagazineMultiplier;
+            }
+            _attachments = arr;
+            AmmoChanged?.Invoke(Magazine, Reserve); // HUD refresh (effective mag may have changed)
+        }
+
         public event Action<int, int> AmmoChanged;   // (magazine, reserve)
         public event Action Fired;
         public event Action<bool> HitRegistered;       // true when a damageable was hit
@@ -68,7 +105,7 @@ namespace MyShooter.Weapons
         {
             _config = config;
             IsReloading = false;
-            Magazine = magazine >= 0 ? magazine : (config != null ? config.MagazineSize : 0);
+            Magazine = magazine >= 0 ? magazine : EffectiveMagazineSize; // attachments are set before Equip
             Reserve = reserve >= 0 ? reserve : (config != null ? config.ReserveAmmo : 0);
             AmmoChanged?.Invoke(Magazine, Reserve);
         }
@@ -96,11 +133,11 @@ namespace MyShooter.Weapons
             if (Magazine <= 0)
                 return false;
 
-            _nextFireTime = Time.time + _config.SecondsBetweenShots;
+            _nextFireTime = Time.time + EffectiveSecondsBetweenShots;
             Magazine--;
             AmmoChanged?.Invoke(Magazine, Reserve);
 
-            float spread = _config.SpreadDegrees * (aiming ? _config.AdsSpreadMultiplier : 1f);
+            float spread = EffectiveSpread * (aiming ? _config.AdsSpreadMultiplier : 1f);
             Vector3 dir = ApplySpread(direction, spread);
             Vector3 endPoint = origin + dir * _config.Range;
             bool hitDamageable = false;
@@ -111,7 +148,7 @@ namespace MyShooter.Weapons
                 var damageable = hit.collider.GetComponentInParent<IDamageable>();
                 if (damageable != null && damageable.IsAlive)
                 {
-                    damageable.TakeDamage(new DamageInfo(_config.Damage, hit.point, hit.normal, dir, gameObject));
+                    damageable.TakeDamage(new DamageInfo(EffectiveDamage, hit.point, hit.normal, dir, gameObject));
                     hitDamageable = true;
                 }
                 SpawnImpact(hit.point, hit.normal);
@@ -130,7 +167,7 @@ namespace MyShooter.Weapons
         /// </summary>
         private bool TrySwing(Vector3 origin, Vector3 direction)
         {
-            _nextFireTime = Time.time + _config.SecondsBetweenShots;
+            _nextFireTime = Time.time + EffectiveSecondsBetweenShots;
 
             const float swingRadius = 0.3f;
             bool hitDamageable = false;
@@ -140,7 +177,7 @@ namespace MyShooter.Weapons
                 var damageable = hit.collider.GetComponentInParent<IDamageable>();
                 if (damageable != null && damageable.IsAlive)
                 {
-                    damageable.TakeDamage(new DamageInfo(_config.Damage, hit.point, hit.normal, direction, gameObject));
+                    damageable.TakeDamage(new DamageInfo(EffectiveDamage, hit.point, hit.normal, direction, gameObject));
                     hitDamageable = true;
                     SpawnImpact(hit.point, hit.normal);
                 }
@@ -154,7 +191,7 @@ namespace MyShooter.Weapons
         public void Reload()
         {
             if (_config == null || IsReloading || _config.IsMelee) return;
-            if (Magazine >= _config.MagazineSize || Reserve <= 0) return;
+            if (Magazine >= EffectiveMagazineSize || Reserve <= 0) return;
             StartCoroutine(ReloadRoutine());
         }
 
@@ -165,7 +202,7 @@ namespace MyShooter.Weapons
 
             yield return new WaitForSeconds(_config.ReloadTime);
 
-            int needed = _config.MagazineSize - Magazine;
+            int needed = EffectiveMagazineSize - Magazine;
             int taken = Mathf.Min(needed, Reserve);
             Magazine += taken;
             Reserve -= taken;

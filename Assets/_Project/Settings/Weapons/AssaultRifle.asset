@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: AssaultRifle
   m_EditorClassIdentifier: 
   DisplayName: Assault Rifle
+  Rarity: 2
   FireMode: 1
   Damage: 24
   FireRate: 680

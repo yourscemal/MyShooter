@@ -177,6 +177,10 @@ namespace MyShooter.Player
 
         private void OnEnable()
         {
+            // Re-sync yaw to the body's current facing so handing control back (e.g. after the skydive
+            // drop-in) doesn't snap the view to a stale heading.
+            _yaw = transform.eulerAngles.y;
+
             if (_input == null)
             {
                 Debug.LogError($"{nameof(FirstPersonController)} on '{name}' has no InputReader assigned.", this);

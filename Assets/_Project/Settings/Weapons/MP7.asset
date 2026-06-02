@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: MP7
   m_EditorClassIdentifier: MyShooter.Weapons::MyShooter.Weapons.WeaponConfig
   DisplayName: MP7
+  Rarity: 1
   FireMode: 1
   Damage: 14
   FireRate: 900

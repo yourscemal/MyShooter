@@ -137,6 +137,43 @@ namespace MyShooter.UI
             // Left-thumb helper next to the move stick.
             CreateHeldButton(parent, "Sprint", new Vector2(500f, 200f), 120f,
                 new Color(1f, 1f, 1f, 0.4f), HeldButton.Sprint, anchorRight: false);
+
+            // Loadout / loot / utility cluster (right side, above the fire group).
+            CreateMomentaryButton(parent, "Swap", new Vector2(-560f, 360f), 110f,
+                new Color(1f, 1f, 1f, 0.4f), _input.TriggerVirtualSwapWeapon);
+            CreateMomentaryButton(parent, "Loot", new Vector2(-560f, 480f), 120f,
+                new Color(0.4f, 0.7f, 1f, 0.5f), _input.TriggerVirtualInteract);
+            CreateMomentaryButton(parent, "Nade", new Vector2(-560f, 200f), 110f,
+                new Color(0.5f, 0.6f, 0.4f, 0.5f), _input.TriggerVirtualGrenade);
+            CreateMomentaryButton(parent, "Heal", new Vector2(-700f, 280f), 110f,
+                new Color(0.4f, 0.85f, 0.45f, 0.5f), _input.TriggerVirtualUse);
+
+            // Top-right system buttons (no Esc on a phone, so the pause + map live here).
+            CreateTopRightButton(parent, "II", new Vector2(-40f, -40f), 90f,
+                new Color(1f, 1f, 1f, 0.45f), _input.TriggerVirtualMenu);
+            CreateTopRightButton(parent, "MAP", new Vector2(-150f, -40f), 90f,
+                new Color(1f, 0.7f, 0.3f, 0.5f), _input.TriggerVirtualMap);
+        }
+
+        private void CreateTopRightButton(RectTransform parent, string label, Vector2 pos, float size,
+            Color color, System.Action onPress)
+        {
+            GameObject go = NewUiObject(label, parent);
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
+            rt.sizeDelta = new Vector2(size, size);
+            rt.anchoredPosition = pos;
+            AddSprite(go, color, raycast: true);
+            if (_font != null)
+            {
+                GameObject text = NewUiObject("Label", rt);
+                RectTransform trt = text.GetComponent<RectTransform>();
+                trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = trt.offsetMax = Vector2.zero;
+                var t = text.AddComponent<Text>();
+                t.text = label; t.font = _font; t.fontSize = 26; t.alignment = TextAnchor.MiddleCenter;
+                t.color = Color.white; t.raycastTarget = false;
+            }
+            go.AddComponent<VirtualButton>().InitialiseMomentary(onPress);
         }
 
         private void CreateHeldButton(RectTransform parent, string label, Vector2 pos, float size,

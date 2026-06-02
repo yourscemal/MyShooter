@@ -35,6 +35,8 @@ namespace MyShooter.UI
                 var go = new GameObject("GameplayOverlay");
                 go.AddComponent<PauseMenu>();
                 go.AddComponent<Minimap>();
+                go.AddComponent<DropHud>();
+                go.AddComponent<FullMap>();
             };
         }
 

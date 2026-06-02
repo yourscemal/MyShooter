@@ -170,6 +170,33 @@ namespace MyShooter.Audio
             });
         }
 
+        /// <summary>A loopable propeller-plane engine drone (for the battle-royale dropship). Play 3D, looping.</summary>
+        public static AudioClip PlaneEngine()
+        {
+            float lp = 0f;
+            return Build("sfx_plane", 2f, seed: 31, (t, rng) =>
+            {
+                float drone = Mathf.Sin(TwoPi * 92f * t) * 0.5f + Mathf.Sin(TwoPi * 138f * t) * 0.28f
+                            + Mathf.Sin(TwoPi * 46f * t) * 0.4f;
+                float prop = 0.6f + 0.4f * Mathf.Sin(TwoPi * 19f * t); // propeller chop
+                lp = Mathf.Lerp(lp, Noise(rng), 0.16f);
+                return Saturate((drone * prop + lp * 0.5f) * 0.8f);
+            });
+        }
+
+        /// <summary>A fabric "fwoomp" for a parachute snapping open.</summary>
+        public static AudioClip ChuteDeploy()
+        {
+            float lp = 0f;
+            return Build("sfx_chute", 0.5f, seed: 37, (t, rng) =>
+            {
+                float env = Mathf.Exp(-t * 5f) * (1f - Mathf.Exp(-t * 45f)); // fast attack, soft decay
+                lp = Mathf.Lerp(lp, Noise(rng), 0.25f);
+                float flap = Mathf.Sin(TwoPi * 11f * t) * 0.3f;
+                return Saturate((lp * 2.6f + flap) * env * 1.6f);
+            });
+        }
+
         // ---- building blocks -------------------------------------------------------------
 
         private static float Noise(System.Random rng) => (float)(rng.NextDouble() * 2.0 - 1.0);

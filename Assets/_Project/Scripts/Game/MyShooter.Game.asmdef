@@ -5,7 +5,8 @@
         "MyShooter.Combat",
         "MyShooter.AI",
         "MyShooter.Weapons",
-        "MyShooter.Audio"
+        "MyShooter.Audio",
+        "MyShooter.Player"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

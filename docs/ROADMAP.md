@@ -173,6 +173,33 @@ migrate later — the call sites don't change when authored assets replace the g
 - [ ] Third-person rig polish for networked other-players (pairs with the Phase 4 networking work).
 - [ ] Surface-typed footsteps/impacts (different sounds per material) — needs a surface tagging system.
 
+### 🚧 Battle-royale depth pass (loot / zone / map / match-flow — pending compile-verify)
+- [x] **Loot rarity** — `Rarity` enum + `RarityPalette` (Weapons); `WeaponConfig.Rarity` colours the pickup
+  glow + HUD name; pickups glow brighter per tier.
+- [x] **Consumables** — `ConsumableConfig` (heal/armour SO) + `ConsumablePickup`; `PlayerInventory` carries
+  stacks and the **Use** key (H) channels a heal (when hurt) or armour plate. `Health.Heal` added. HUD shows
+  MEDS / ARMOR counts + a "USING…" banner.
+- [x] **Attachments** — `WeaponAttachment` SO (optic/mag/barrel/grip, stat multipliers) + `AttachmentPickup`;
+  the runtime `Weapon` folds them into **effective** damage/fire-rate/spread/recoil/ADS/magazine; per-slot
+  storage in `PlayerLoadout.FitAttachment`. HUD shows a `+N` indicator.
+- [x] **Two weapon slots** — `PlayerLoadout` now carries 2 guns + the knife (picks fill an empty slot, else
+  swap the held gun and drop it).
+- [x] **Death loot + supply drops** — fallen combatants scatter their gear at the kill spot; `SupplyDrop`
+  airdrops a parachuted crate of high-tier loot on a timer.
+- [x] **Zone polish** — storm damage escalates each shrink phase, and the **next circle is previewed** (yellow
+  ring) during the hold so you can pre-rotate.
+- [x] **Full map** — `FullMap` (Tab): north-up arena map with player heading, enemy blips, current + next
+  storm circles. Spawned by the gameplay-overlay bootstrap.
+- [x] **Match flow** — the match no longer ends the instant you die: you get a **placement** (#N of total),
+  a `SpectateController` orbits a living player (Fire = next target), and the round resolves to a final
+  placement / victory screen.
+- Loot content (consumable/attachment types) is built at runtime in `BattleRoyale` when `Resources/Loot` is
+  empty, so the systems have content with no authored SO assets required.
+- New inputs: **H** = use item, **Tab** = map (gamepad: dpad-down / select). New mobile buttons: pause, map,
+  swap, loot, grenade, heal. Landscape orientation locked for mobile.
+- ⚠️ **Verification pending:** the editor restarted mid-implementation (dropping the MCP bridge) before these
+  changes were recompiled — needs a compile-check + playtest once the editor/bridge is back.
+
 ### ✅ Combat/UX systems pass (landed alongside Phase 3)
 - [x] **Knife is a real melee** — `WeaponConfig.Class` (Ranged/Melee); melee carries no ammo, fires no
   tracer, swings at short reach on a cooldown (sphere-cast), plays a swish + procedural stab (no gunshot),
@@ -198,6 +225,17 @@ migrate later — the call sites don't change when authored assets replace the g
   of its live position (no wall-hacking).
 - [x] **Looter input fallback** — `PlayerLooter` resolves its `InputReader` from `PlayerLoadout` when unwired
   (the per-scene reference was missing, which blocked picking up / switching weapons).
+- [x] **Battle-royale drop-in** — `SkydiveController` (Player) is a runtime-added state machine: ride the
+  code-built dropship across the map (~18 s window), dive on jump, steer the freefall, auto/manual-deploy a
+  parachute, and land — handing control back to `FirstPersonController` (which now resyncs yaw on re-enable
+  so the view doesn't snap). It owns body-yaw + camera-pitch and moves the shared `CharacterController`
+  while the FPS controller is disabled; the storm (`ZoneController`) is gated on `CombatEnabled` so it's
+  harmless mid-drop. Bots parachute in too via `ParachuteDescent` (Game) — inert (no AI/collisions) until
+  they touch down — reusing `SkydiveController.BuildCanopy`, so the sky fills with drops. `DropHud` (UI,
+  spawned by the overlay bootstrap) shows altitude + a state prompt; new procedural audio (plane engine,
+  wind rush, chute deploy). `BattleRoyale` gained a `Dropping` phase that holds combat off until the player
+  lands (with a time-out failsafe). Needs `MyShooter.Game` → `MyShooter.Player` (acyclic) so the mode can
+  drive the drop.
 
 **Environment greybox (early Phase 5 content, landed alongside Phase 3):** `MyShooter.Level` —
 `ArenaBuilder` builds a designed arena (perimeter walls, cover, pillars, a platform with climbable

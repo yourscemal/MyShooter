@@ -91,8 +91,8 @@ namespace MyShooter.Player
             if (_weapon.TryFire(view.position, view.forward, aiming) && _controller != null)
             {
                 WeaponConfig cfg = _weapon.Config;
-                float horizontal = Random.Range(-cfg.RecoilHorizontal, cfg.RecoilHorizontal);
-                _controller.AddRecoil(new Vector2(horizontal, cfg.RecoilVertical), cfg.RecoilRecoverySpeed);
+                float horizontal = Random.Range(-_weapon.EffectiveRecoilHorizontal, _weapon.EffectiveRecoilHorizontal);
+                _controller.AddRecoil(new Vector2(horizontal, _weapon.EffectiveRecoilVertical), cfg.RecoilRecoverySpeed);
             }
         }
 
@@ -111,7 +111,7 @@ namespace MyShooter.Player
                     target += _sprintFovKick;
             }
 
-            float speed = cfg != null ? cfg.AdsTransitionSpeed : 12f;
+            float speed = cfg != null ? _weapon.EffectiveAdsTransitionSpeed : 12f;
             _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, target, speed * Time.deltaTime);
         }
     }

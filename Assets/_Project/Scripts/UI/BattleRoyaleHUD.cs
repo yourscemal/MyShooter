@@ -44,6 +44,7 @@ namespace MyShooter.UI
             _match.PlayerOutsideChanged += OnOutside;
             _match.MatchEnded += OnEnded;
             _match.RestartCountdown += OnRestart;
+            _match.PlayerEliminated += OnEliminated;
         }
 
         private void OnDisable()
@@ -56,6 +57,7 @@ namespace MyShooter.UI
             _match.PlayerOutsideChanged -= OnOutside;
             _match.MatchEnded -= OnEnded;
             _match.RestartCountdown -= OnRestart;
+            _match.PlayerEliminated -= OnEliminated;
         }
 
         private void Update()
@@ -109,11 +111,31 @@ namespace MyShooter.UI
                 _warnText.enabled = outside;
         }
 
+        private void OnEliminated(int placement, int total)
+        {
+            // You died but the match plays on — show your placement and a spectate hint.
+            CancelInvoke(nameof(HideCenter));
+            _centerText.enabled = true;
+            _centerText.text = $"ELIMINATED\n<size=64><color=#FFB000>#{placement}</color> <color=#9AA0A8>of {total}</color></size>";
+            _centerText.color = Warn;
+            if (_warnText != null)
+            {
+                _warnText.enabled = true;
+                _warnText.text = "SPECTATING — FIRE TO CHANGE VIEW";
+                _warnText.color = new Color(0.8f, 0.85f, 0.9f);
+            }
+            _outside = false;
+        }
+
         private void OnEnded(bool won)
         {
             CancelInvoke(nameof(HideCenter));
             _centerText.enabled = true;
-            _centerText.text = won ? "#1  VICTORY" : "ELIMINATED";
+            int place = _match != null ? _match.PlayerPlacement : 0;
+            int total = _match != null ? _match.TotalPlayers : 0;
+            _centerText.text = won
+                ? $"#1  VICTORY\n<size=48><color=#9AA0A8>WINNER WINNER</color></size>"
+                : $"MATCH OVER\n<size=64><color=#FFB000>#{(place > 0 ? place : 1)}</color> <color=#9AA0A8>of {total}</color></size>";
             _centerText.color = won ? Accent : Warn;
             if (_warnText != null) _warnText.enabled = false;
             _outside = false;

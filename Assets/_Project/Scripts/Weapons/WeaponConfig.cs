@@ -32,6 +32,8 @@ namespace MyShooter.Weapons
         public string DisplayName = "Rifle";
         [Tooltip("Ranged firearm vs. Melee. Melee weapons carry no ammo, fire no tracer, and swing at short reach.")]
         public WeaponClass Class = WeaponClass.Ranged;
+        [Tooltip("Loot quality — colours the ground pickup glow and the HUD name.")]
+        public Rarity Rarity = Rarity.Common;
 
         /// <summary>Convenience: true for melee weapons (knife). Drives ammo display, tracers, audio and pose.</summary>
         public bool IsMelee => Class == WeaponClass.Melee;

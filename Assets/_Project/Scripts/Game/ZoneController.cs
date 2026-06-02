@@ -15,13 +15,19 @@ namespace MyShooter.Game
     {
         [SerializeField] private float _damagePerTick = 4f;
         [SerializeField] private float _tickInterval = 1f;
+        [Tooltip("Each shrink phase multiplies storm damage by (1 + this) — later circles bite harder.")]
+        [SerializeField] private float _damageGrowthPerPhase = 0.6f;
         [Tooltip("Storm wall colour — a bright, menacing red so the closing zone reads at a distance.")]
         [SerializeField] private Color _wallColor = new(1f, 0.15f, 0.12f, 0.34f);
+        [Tooltip("Next-circle preview colour (where the zone is about to shrink to).")]
+        [SerializeField] private Color _previewColor = new(1f, 0.95f, 0.3f, 0.16f);
 
         public Vector3 Center { get; private set; }
         public float CurrentRadius { get; private set; }
         public float TargetRadius { get; private set; }
         public bool Shrinking { get; private set; }
+        /// <summary>The current storm damage per tick, escalated by phase (for the HUD).</summary>
+        public float DamagePerTick => _damagePerTick * (1f + _phase * _damageGrowthPerPhase);
 
         private Vector3 _startCenter;
         private Vector3 _targetCenter;
@@ -29,7 +35,9 @@ namespace MyShooter.Game
         private float _shrinkDuration;
         private float _shrinkElapsed;
         private float _tickTimer;
+        private int _phase;
         private Transform _wall;
+        private Transform _previewWall;
 
         public void Initialize(Vector3 center, float radius)
         {
@@ -49,6 +57,23 @@ namespace MyShooter.Game
             _shrinkDuration = Mathf.Max(0.01f, duration);
             _shrinkElapsed = 0f;
             Shrinking = true;
+            _phase++;          // each shrink escalates damage
+            HidePreview();     // the preview has become the real boundary
+        }
+
+        /// <summary>Shows a translucent ring where the zone is about to close to (the next safe circle).</summary>
+        public void ShowPreview(Vector3 center, float radius)
+        {
+            if (_previewWall == null) _previewWall = BuildWallObject("ZonePreview", _previewColor);
+            _previewWall.gameObject.SetActive(true);
+            const float h = 70f;
+            _previewWall.localScale = new Vector3(-radius * 2f, h, radius * 2f);
+            _previewWall.position = new Vector3(center.x, center.y, center.z);
+        }
+
+        public void HidePreview()
+        {
+            if (_previewWall != null) _previewWall.gameObject.SetActive(false);
         }
 
         public bool IsOutside(Vector3 worldPos)
@@ -82,6 +107,8 @@ namespace MyShooter.Game
 
         private void ApplyZoneDamage()
         {
+            if (!MatchState.CombatEnabled)
+                return; // storm is harmless before the round goes live (e.g. during the parachute drop-in)
             var all = Combatant.All;
             for (int i = 0; i < all.Count; i++)
             {
@@ -89,24 +116,25 @@ namespace MyShooter.Game
                 if (c == null || !c.IsAlive || c.Damageable == null)
                     continue;
                 if (IsOutside(c.transform.position))
-                    c.Damageable.TakeDamage(new DamageInfo(_damagePerTick, c.transform.position, Vector3.up, Vector3.zero, gameObject));
+                    c.Damageable.TakeDamage(new DamageInfo(DamagePerTick, c.transform.position, Vector3.up, Vector3.zero, gameObject));
             }
         }
 
-        private void BuildWall()
+        private void BuildWall() => _wall = BuildWallObject("ZoneWall", _wallColor);
+
+        /// <summary>Builds a translucent, double-sided cylinder boundary (used for the storm wall + preview).</summary>
+        private Transform BuildWallObject(string name, Color color)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = "ZoneWall";
+            go.name = name;
             var col = go.GetComponent<Collider>();
             if (col != null) Destroy(col);
             go.transform.SetParent(transform, false);
-            _wall = go.transform;
 
             var mr = go.GetComponent<MeshRenderer>();
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            // Explicit transparent + double-sided setup so the wall reliably draws from inside the zone
-            // (the previous setup left the inside faces culled, which is why the storm looked invisible).
+            // Explicit transparent + double-sided setup so the wall reliably draws from inside the zone.
             var mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             mat.SetFloat("_Surface", 1f); // transparent
             mat.SetFloat("_Blend", 0f);   // alpha blend
@@ -116,9 +144,10 @@ namespace MyShooter.Game
             mat.SetFloat("_Cull", (float)CullMode.Off); // render both faces (visible from in and out)
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             mat.renderQueue = 3000;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", _wallColor);
-            mat.color = _wallColor;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            mat.color = color;
             mr.sharedMaterial = mat;
+            return go.transform;
         }
 
         private void UpdateWall()

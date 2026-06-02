@@ -27,6 +27,8 @@ namespace MyShooter.Player
         [SerializeField] private WeaponConfig[] _startingWeapons;
         [Tooltip("Optional permanent melee kept as the last slot and never dropped (the knife).")]
         [SerializeField] private WeaponConfig _knife;
+        [Tooltip("How many gun slots the player can carry (battle-royale style: 2 primaries + the knife).")]
+        [SerializeField] private int _maxGuns = 2;
 
         /// <summary>The shared input reader this loadout uses (so sibling player components can reuse it).</summary>
         public InputReader Input => _input;
@@ -43,8 +45,13 @@ namespace MyShooter.Player
         private readonly List<WeaponConfig> _slots = new();
         private readonly List<int> _mag = new();
         private readonly List<int> _reserve = new();
+        private readonly List<List<WeaponAttachment>> _attachments = new(); // per slot
         private int _knifeIndex = -1;
         private AudioSource _equipSource;
+
+        /// <summary>Attachments fitted to the active weapon (for the HUD), or null.</summary>
+        public IReadOnlyList<WeaponAttachment> ActiveAttachments =>
+            ActiveSlot >= 0 && ActiveSlot < _attachments.Count ? _attachments[ActiveSlot] : null;
 
         private void Awake()
         {
@@ -85,6 +92,16 @@ namespace MyShooter.Player
             _slots.Add(cfg);
             _mag.Add(cfg != null ? cfg.MagazineSize : 0);
             _reserve.Add(cfg != null ? cfg.ReserveAmmo : 0);
+            _attachments.Add(new List<WeaponAttachment>());
+        }
+
+        /// <summary>Number of (non-knife) gun slots currently filled.</summary>
+        private int GunCount()
+        {
+            int n = 0;
+            for (int i = 0; i < _slots.Count; i++)
+                if (i != _knifeIndex && _slots[i] != null) n++;
+            return n;
         }
 
         public void CycleNext()
@@ -111,24 +128,28 @@ namespace MyShooter.Player
             if (gun == null) return null;
             RememberCurrentAmmo();
 
-            int gunSlot = FirstGunSlot();
             WeaponConfig dropped = null;
-            if (gunSlot >= 0)
+            int gunSlot;
+            if (GunCount() < _maxGuns)
             {
-                dropped = _slots[gunSlot];
-                _slots[gunSlot] = gun;
-                _mag[gunSlot] = gun.MagazineSize;
-                _reserve[gunSlot] = gun.ReserveAmmo;
-            }
-            else
-            {
-                // No gun slot yet (knife only) — insert the gun before the knife.
+                // Room for another gun — add a new slot before the knife (nothing dropped).
                 int at = _knifeIndex >= 0 ? _knifeIndex : _slots.Count;
                 _slots.Insert(at, gun);
                 _mag.Insert(at, gun.MagazineSize);
                 _reserve.Insert(at, gun.ReserveAmmo);
+                _attachments.Insert(at, new List<WeaponAttachment>());
                 if (_knifeIndex >= 0) _knifeIndex++;
                 gunSlot = at;
+            }
+            else
+            {
+                // Full — swap the held gun (or the first gun if the knife is out); the old one is dropped.
+                gunSlot = ActiveSlot != _knifeIndex && _slots[ActiveSlot] != null ? ActiveSlot : FirstGunSlot();
+                dropped = _slots[gunSlot];
+                _slots[gunSlot] = gun;
+                _mag[gunSlot] = gun.MagazineSize;
+                _reserve[gunSlot] = gun.ReserveAmmo;
+                _attachments[gunSlot].Clear(); // a fresh weapon arrives bare
             }
 
             ActiveSlot = gunSlot;
@@ -136,6 +157,24 @@ namespace MyShooter.Player
             LoadoutReady?.Invoke();
             ActiveSlotChanged?.Invoke(gunSlot);
             return dropped;
+        }
+
+        /// <summary>
+        /// Fits an attachment to the active weapon's matching slot (replacing any same-slot attachment) and
+        /// re-applies it. Returns false for the knife or when nothing is held.
+        /// </summary>
+        public bool FitAttachment(WeaponAttachment attachment)
+        {
+            if (attachment == null || ActiveSlot < 0 || ActiveSlot >= _slots.Count) return false;
+            WeaponConfig cfg = _slots[ActiveSlot];
+            if (cfg == null || cfg.IsMelee) return false;
+
+            List<WeaponAttachment> list = _attachments[ActiveSlot];
+            list.RemoveAll(x => x != null && x.Slot == attachment.Slot);
+            list.Add(attachment);
+            if (_weapon != null) _weapon.SetAttachments(list);
+            ActiveSlotChanged?.Invoke(ActiveSlot); // HUD refresh
+            return true;
         }
 
         /// <summary>Adds reserve ammo to the active weapon (ammo pickup). Returns true if any was needed.</summary>
@@ -165,6 +204,7 @@ namespace MyShooter.Player
         {
             if (_weapon == null || slot >= _slots.Count) return;
             WeaponConfig cfg = _slots[slot];
+            _weapon.SetAttachments(_attachments[slot]); // attachments first so Equip sees effective mag size
             if (refill) _weapon.Equip(cfg);
             else _weapon.Equip(cfg, _mag[slot], _reserve[slot]);
             if (_bodyMount != null) _bodyMount.SetWeapon(cfg);

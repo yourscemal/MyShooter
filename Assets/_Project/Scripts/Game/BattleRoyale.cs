@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using MyShooter.AI;
 using MyShooter.Combat;
+using MyShooter.Player;
 using MyShooter.Weapons;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -17,7 +18,7 @@ namespace MyShooter.Game
     /// </summary>
     public class BattleRoyale : MonoBehaviour
     {
-        public enum Phase { Countdown, Active, Over }
+        public enum Phase { Dropping, Active, Over }
 
         [Header("Field")]
         [SerializeField] private int _botCount = 24;
@@ -40,15 +41,30 @@ namespace MyShooter.Game
         [SerializeField] private int _weaponPickups = 16;
         [SerializeField] private int _ammoPickups = 12;
         [SerializeField] private int _ammoPerPickup = 60;
+        [Tooltip("Number of consumable (heal/armour) ground pickups. Item types are auto-loaded from Resources/Loot.")]
+        [SerializeField] private int _consumablePickups = 12;
+        [Tooltip("Number of attachment ground pickups. Attachment types are auto-loaded from Resources/Loot.")]
+        [SerializeField] private int _attachmentPickups = 10;
+
+        [Header("Supply drops")]
+        [SerializeField] private float _firstSupplySeconds = 35f;
+        [SerializeField] private float _supplyIntervalSeconds = 45f;
 
         [Header("Rules")]
-        [SerializeField] private float _countdownSeconds = 3f;
+        [Tooltip("Failsafe: if the player hasn't landed from the drop within this long, the match starts anyway.")]
+        [SerializeField] private float _maxDropSeconds = 40f;
         [SerializeField] private float _restartSeconds = 8f;
 
-        public Phase CurrentPhase { get; private set; } = Phase.Countdown;
+        public Phase CurrentPhase { get; private set; } = Phase.Dropping;
         public int PlayersRemaining { get; private set; }
         public ZoneController Zone { get; private set; }
         public bool PlayerOutsideZone { get; private set; }
+        /// <summary>The player's finishing place once eliminated (1 = winner). 0 until they die.</summary>
+        public int PlayerPlacement { get; private set; }
+        /// <summary>True once the player is dead and watching the match play out.</summary>
+        public bool Spectating { get; private set; }
+        /// <summary>Total competitors this match (bots + the player).</summary>
+        public int TotalPlayers => _botCount + 1;
 
         public event Action<int> AliveChanged;            // players remaining
         public event Action<int> CountdownChanged;        // whole seconds (0 = "DROP IN")
@@ -57,23 +73,41 @@ namespace MyShooter.Game
         public event Action<bool> PlayerOutsideChanged;   // true = outside the safe zone
         public event Action<bool> MatchEnded;             // won?
         public event Action<float> RestartCountdown;
+        public event Action<int, int> PlayerEliminated;   // (placement, totalPlayers)
 
         private GameObject _player;
         private Combatant _playerCombatant;
         private readonly List<Health> _tracked = new();
         private float _phaseTimer;
-        private int _lastCountdownShown = -1;
+        private SkydiveController _sky;
+        private SpectateController _spectate;
+        private float _dropFailsafe;
+
+        // Loot loaded from Resources/Loot (no per-scene wiring needed for consumables/attachments).
+        private ConsumableConfig[] _consumablePool;
+        private WeaponAttachment[] _attachmentPool;
+        private float _supplyTimer;
 
         // Zone scheduling.
         private int _zoneIndex = -1;
         private float _zoneTimer;
         private bool _zoneWaitingToShrink;
+        private float _nextRadius;
+        private Vector3 _nextCenter;
+        private bool _hasNextCircle;
 
         private void Start()
         {
             MatchState.CombatEnabled = false;
             MatchState.FriendlyFire = true; // battle-royale is free-for-all: everyone can hurt everyone
             MatchState.Paused = false;
+            Spectating = false;
+            PlayerPlacement = 0;
+            _supplyTimer = _firstSupplySeconds;
+            _consumablePool = Resources.LoadAll<ConsumableConfig>("Loot");
+            _attachmentPool = Resources.LoadAll<WeaponAttachment>("Loot");
+            if (_consumablePool == null || _consumablePool.Length == 0) _consumablePool = BuildDefaultConsumables();
+            if (_attachmentPool == null || _attachmentPool.Length == 0) _attachmentPool = BuildDefaultAttachments();
             StartAmbience();
             RegisterPlayer();
             SpawnField();
@@ -85,35 +119,58 @@ namespace MyShooter.Game
             PlayersRemaining = Combatant.AliveTotal();
             AliveChanged?.Invoke(PlayersRemaining);
 
-            CurrentPhase = Phase.Countdown;
-            _phaseTimer = _countdownSeconds;
+            StartDrop();
+        }
+
+        /// <summary>Begins the parachute drop-in: the player rides the dropship and dives; combat is held
+        /// off (and the storm is harmless) until they touch down via <see cref="OnPlayerLanded"/>.</summary>
+        private void StartDrop()
+        {
+            CurrentPhase = Phase.Dropping;
+            _dropFailsafe = _maxDropSeconds;
+            if (_player == null) { BeginActive(); return; }
+
+            _sky = _player.GetComponent<SkydiveController>();
+            if (_sky == null) _sky = _player.AddComponent<SkydiveController>();
+            _sky.Landed += OnPlayerLanded;
+            _sky.BeginDrop(_mapCenter, _spawnRadius);
+        }
+
+        private void OnPlayerLanded()
+        {
+            if (_sky != null) _sky.Landed -= OnPlayerLanded;
+            BeginActive();
+        }
+
+        private void BeginActive()
+        {
+            if (CurrentPhase == Phase.Active) return;
+            CurrentPhase = Phase.Active;
+            MatchState.CombatEnabled = true;
+            MatchStarted?.Invoke();
+            _zoneTimer = _holdSeconds;
+            _zoneWaitingToShrink = true;
+            PrepareNextCircle();
         }
 
         private void Update()
         {
             switch (CurrentPhase)
             {
-                case Phase.Countdown:
-                    _phaseTimer -= Time.deltaTime;
-                    int shown = Mathf.Max(0, Mathf.CeilToInt(_phaseTimer));
-                    if (shown != _lastCountdownShown)
+                case Phase.Dropping:
+                    // The SkydiveController drives the player; we just wait for the landing (or time out).
+                    _dropFailsafe -= Time.deltaTime;
+                    if (_dropFailsafe <= 0f)
                     {
-                        _lastCountdownShown = shown;
-                        CountdownChanged?.Invoke(shown);
-                    }
-                    if (_phaseTimer <= 0f)
-                    {
-                        CurrentPhase = Phase.Active;
-                        MatchState.CombatEnabled = true;
-                        MatchStarted?.Invoke();
-                        _zoneTimer = _holdSeconds;
-                        _zoneWaitingToShrink = true;
+                        if (_sky != null) _sky.ForceLand(); // fires Landed → OnPlayerLanded → BeginActive
+                        else BeginActive();
                     }
                     break;
 
                 case Phase.Active:
                     TickZoneSchedule();
                     TickOutsideWarning();
+                    TickSupply();
                     break;
 
                 case Phase.Over:
@@ -144,12 +201,10 @@ namespace MyShooter.Game
             if (_zoneWaitingToShrink)
             {
                 ZoneStatus?.Invoke(false, Mathf.Max(0f, _zoneTimer));
-                if (_zoneTimer <= 0f && _zoneIndex + 1 < _zoneRadii.Length)
+                if (_zoneTimer <= 0f && _hasNextCircle)
                 {
                     _zoneIndex++;
-                    float newRadius = _zoneRadii[_zoneIndex];
-                    Vector3 newCenter = PickNextCenter(newRadius);
-                    Zone.BeginShrink(newRadius, newCenter, _shrinkSeconds);
+                    Zone.BeginShrink(_nextRadius, _nextCenter, _shrinkSeconds); // also hides the preview
                     _zoneWaitingToShrink = false;
                     _zoneTimer = _shrinkSeconds;
                 }
@@ -161,16 +216,101 @@ namespace MyShooter.Game
                 {
                     _zoneWaitingToShrink = true;
                     _zoneTimer = _holdSeconds;
+                    PrepareNextCircle();
                 }
             }
         }
 
-        // Keep the next centre inside the current circle so the safe area always overlaps.
-        private Vector3 PickNextCenter(float newRadius)
+        /// <summary>Picks (and previews) the next safe circle so players can pre-position before it closes.</summary>
+        private void PrepareNextCircle()
         {
-            float wiggle = Mathf.Max(0f, Zone.CurrentRadius - newRadius);
+            if (Zone == null || _zoneIndex + 1 >= _zoneRadii.Length)
+            {
+                _hasNextCircle = false;
+                Zone?.HidePreview();
+                return;
+            }
+            _nextRadius = _zoneRadii[_zoneIndex + 1];
+            float wiggle = Mathf.Max(0f, Zone.CurrentRadius - _nextRadius);
             Vector2 off = UnityEngine.Random.insideUnitCircle * wiggle * 0.6f;
-            return new Vector3(Zone.Center.x + off.x, Zone.Center.y, Zone.Center.z + off.y);
+            _nextCenter = new Vector3(Zone.Center.x + off.x, Zone.Center.y, Zone.Center.z + off.y);
+            _hasNextCircle = true;
+            Zone.ShowPreview(_nextCenter, _nextRadius);
+        }
+
+        // ---- supply drops ----------------------------------------------------------------
+
+        private void TickSupply()
+        {
+            _supplyTimer -= Time.deltaTime;
+            if (_supplyTimer > 0f) return;
+            _supplyTimer = _supplyIntervalSeconds;
+            DropSupply();
+        }
+
+        private void DropSupply()
+        {
+            if (Zone == null) return;
+            Vector2 off = UnityEngine.Random.insideUnitCircle * Zone.CurrentRadius * 0.7f;
+            Vector3 from = new(Zone.Center.x + off.x, _mapCenter.y + _groundProbeHeight, Zone.Center.z + off.y);
+            Vector3 ground = Physics.Raycast(from, Vector3.down, out RaycastHit hit, _groundProbeHeight * 2f,
+                ~0, QueryTriggerInteraction.Ignore) ? hit.point : new Vector3(Zone.Center.x, _mapCenter.y, Zone.Center.z);
+
+            ConsumableConfig[] cons = _consumablePool != null && _consumablePool.Length > 0
+                ? new[] { RandomConsumable(), RandomConsumable() } : null;
+            SupplyDrop.Spawn(ground, BestLootWeapon(), cons);
+        }
+
+        private WeaponConfig BestLootWeapon()
+        {
+            if (_lootWeapons == null || _lootWeapons.Length == 0) return null;
+            WeaponConfig best = _lootWeapons[0];
+            foreach (WeaponConfig w in _lootWeapons)
+                if (w != null && (int)w.Rarity > (int)best.Rarity) best = w;
+            return best;
+        }
+
+        private ConsumableConfig RandomConsumable() =>
+            _consumablePool[UnityEngine.Random.Range(0, _consumablePool.Length)];
+
+        // ---- default loot (used when no authored loot SOs exist in Resources/Loot) -------
+
+        private static ConsumableConfig[] BuildDefaultConsumables()
+        {
+            ConsumableConfig Make(string n, ConsumableType t, float amt, float secs, int count, Rarity r, Color col)
+            {
+                var c = ScriptableObject.CreateInstance<ConsumableConfig>();
+                c.DisplayName = n; c.Type = t; c.Amount = amt; c.UseSeconds = secs;
+                c.PickupCount = count; c.Rarity = r; c.Color = col;
+                return c;
+            }
+            return new[]
+            {
+                Make("Bandage", ConsumableType.Heal, 25f, 1.5f, 3, Rarity.Common, new Color(0.95f, 0.5f, 0.5f)),
+                Make("Med-Kit", ConsumableType.Heal, 100f, 4f, 1, Rarity.Rare, new Color(1f, 0.35f, 0.35f)),
+                Make("Armor Plate", ConsumableType.Armor, 50f, 2.5f, 1, Rarity.Uncommon, new Color(0.4f, 0.7f, 1f)),
+            };
+        }
+
+        private static WeaponAttachment[] BuildDefaultAttachments()
+        {
+            WeaponAttachment Make(string n, AttachmentSlot s, Rarity r,
+                float dmg, float fr, float spread, float recoil, float ads, float mag)
+            {
+                var a = ScriptableObject.CreateInstance<WeaponAttachment>();
+                a.DisplayName = n; a.Slot = s; a.Rarity = r;
+                a.DamageMultiplier = dmg; a.FireRateMultiplier = fr; a.SpreadMultiplier = spread;
+                a.RecoilMultiplier = recoil; a.AdsSpeedMultiplier = ads; a.MagazineMultiplier = mag;
+                return a;
+            }
+            return new[]
+            {
+                Make("Red Dot", AttachmentSlot.Optic, Rarity.Uncommon, 1f, 1f, 1f, 1f, 1.35f, 1f),
+                Make("Extended Mag", AttachmentSlot.Magazine, Rarity.Rare, 1f, 1f, 1f, 1f, 1f, 1.5f),
+                Make("Compensator", AttachmentSlot.Barrel, Rarity.Uncommon, 1f, 1f, 1f, 0.7f, 1f, 1f),
+                Make("Vertical Grip", AttachmentSlot.Grip, Rarity.Uncommon, 1f, 1f, 0.7f, 1f, 1f, 1f),
+                Make("Heavy Barrel", AttachmentSlot.Barrel, Rarity.Epic, 1.2f, 0.95f, 1f, 1.12f, 1f, 1f),
+            };
         }
 
         private void TickOutsideWarning()
@@ -217,11 +357,12 @@ namespace MyShooter.Game
             }
         }
 
-        private void SpawnBot(Vector3 position, string displayName)
+        private void SpawnBot(Vector3 groundPosition, string displayName)
         {
             var go = new GameObject($"BR_{displayName}");
-            go.transform.SetPositionAndRotation(position + Vector3.up * 0.1f,
-                Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
+            // Spawn high so the bot parachutes down to its ground spot — the sky fills with drops at start.
+            Vector3 air = groundPosition + Vector3.up * UnityEngine.Random.Range(150f, 260f);
+            go.transform.SetPositionAndRotation(air, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
 
             var cc = go.AddComponent<CharacterController>();
             cc.height = 2f;
@@ -242,6 +383,17 @@ namespace MyShooter.Game
 
             if (go.TryGetComponent(out Health health))
                 Track(health);
+
+            // Keep the bot inert (no collisions, no AI) while it descends; activate it when it lands.
+            cc.enabled = false;
+            bot.enabled = false;
+            ParachuteDescent.Begin(go, groundPosition, UnityEngine.Random.Range(18f, 26f), () =>
+            {
+                if (go == null) return;
+                go.transform.position = groundPosition + Vector3.up * 0.1f;
+                cc.enabled = true;
+                bot.enabled = true;
+            });
         }
 
         private void SpawnLoot()
@@ -257,6 +409,16 @@ namespace MyShooter.Game
             for (int i = 0; i < _ammoPickups; i++)
                 if (TryGroundPoint(out Vector3 pos))
                     AmmoPickup.Spawn(_ammoPerPickup, pos);
+
+            if (_consumablePool != null && _consumablePool.Length > 0)
+                for (int i = 0; i < _consumablePickups; i++)
+                    if (TryGroundPoint(out Vector3 pos))
+                        ConsumablePickup.Spawn(RandomConsumable(), pos);
+
+            if (_attachmentPool != null && _attachmentPool.Length > 0)
+                for (int i = 0; i < _attachmentPickups; i++)
+                    if (TryGroundPoint(out Vector3 pos))
+                        AttachmentPickup.Spawn(_attachmentPool[UnityEngine.Random.Range(0, _attachmentPool.Length)], pos);
         }
 
         /// <summary>Low looping wind bed so the map isn't silent (2D, quiet, under the action).</summary>
@@ -307,10 +469,37 @@ namespace MyShooter.Game
             AliveChanged?.Invoke(PlayersRemaining);
 
             bool playerAlive = _playerCombatant != null && _playerCombatant.IsAlive;
-            if (!playerAlive)
-                EndMatch(false);                       // you died — eliminated
+
+            if (playerAlive)
+            {
+                if (info.HitPoint != Vector3.zero) DropDeathLoot(info.HitPoint); // a bot fell — drop its gear
+                if (PlayersRemaining <= 1) EndMatch(true);                       // last one standing — winner
+            }
+            else if (!Spectating)
+            {
+                // The player was eliminated: record placement, spectate, and let the match resolve.
+                Spectating = true;
+                PlayerPlacement = PlayersRemaining + 1;
+                PlayerEliminated?.Invoke(PlayerPlacement, TotalPlayers);
+                _spectate = _player.GetComponent<SpectateController>();
+                if (_spectate == null) _spectate = _player.AddComponent<SpectateController>();
+                _spectate.Begin();
+                if (PlayersRemaining <= 1) EndMatch(false);
+            }
             else if (PlayersRemaining <= 1)
-                EndMatch(true);                        // last one standing — winner
+            {
+                EndMatch(false); // a bot won while we watched
+            }
+        }
+
+        /// <summary>Scatters a fallen combatant's gear at the kill spot (weapon + ammo, sometimes a consumable).</summary>
+        private void DropDeathLoot(Vector3 pos)
+        {
+            if (_lootWeapons != null && _lootWeapons.Length > 0 && UnityEngine.Random.value < 0.6f)
+                WeaponPickup.Spawn(_lootWeapons[UnityEngine.Random.Range(0, _lootWeapons.Length)], pos, armDelay: 0.5f);
+            AmmoPickup.Spawn(_ammoPerPickup, pos);
+            if (_consumablePool != null && _consumablePool.Length > 0 && UnityEngine.Random.value < 0.5f)
+                ConsumablePickup.Spawn(RandomConsumable(), pos + Vector3.right * 0.6f);
         }
 
         private void EndMatch(bool won)
