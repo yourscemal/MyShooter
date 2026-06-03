@@ -41,6 +41,8 @@ namespace MyShooter.UI
             gameObject.AddComponent<CombatFeedHUD>();
             gameObject.AddComponent<DownedHud>();
             gameObject.AddComponent<PingHud>();
+            gameObject.AddComponent<ScoreboardHud>();
+            gameObject.AddComponent<ScorestreakHud>();
             Destroy(this); // our job is done; the overlay components live on
         }
     }

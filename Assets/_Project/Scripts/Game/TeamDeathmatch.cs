@@ -128,7 +128,10 @@ namespace MyShooter.Game
             if (!player.TryGetComponent(out Combatant combatant))
                 combatant = player.AddComponent<Combatant>();
             combatant.Team = Team.A;
-            combatant.DisplayName = "You";
+            combatant.DisplayName = MyShooter.Core.GameSettings.PlayerName;
+
+            if (player.GetComponent<MyShooter.Player.ScorestreakController>() == null)
+                player.AddComponent<MyShooter.Player.ScorestreakController>();
 
             if (player.TryGetComponent(out Health health))
                 Track(health, combatant);

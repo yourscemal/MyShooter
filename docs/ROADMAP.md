@@ -192,7 +192,7 @@ migrate later — the call sites don't change when authored assets replace the g
   airdrops a parachuted crate of high-tier loot on a timer.
 - [x] **Zone polish** — storm damage escalates each shrink phase, and the **next circle is previewed** (yellow
   ring) during the hold so you can pre-rotate.
-- [x] **Full map** — `FullMap` (Tab): north-up arena map with player heading, enemy blips, current + next
+- [x] **Full map** — `FullMap` (`M`): north-up arena map with player heading, enemy blips, current + next
   storm circles. Spawned by the gameplay-overlay bootstrap.
 - [x] **Match flow** — the match no longer ends the instant you die: you get a **placement** (#N of total),
   a `SpectateController` orbits a living player (Fire = next target), and the round resolves to a final
@@ -256,7 +256,7 @@ prefabs), data-driven, and verified in Play via the MCP bridge.
   dpad-right, or `TriggerVirtualPing` for mobile) ray-casts from the view and drops a marker classified by
   what it hits: red **ENEMY**, blue **LOOT**, or a neutral location ping. Markers are screen-tracked (visible
   through walls), show distance, edge-clamp with an "off-screen" tag when out of view, auto-expire, and blip.
-- [x] **Tactical-map inventory** (`FullMap`) — the Tab map gained a right-hand **loadout/inventory** sidebar:
+- [x] **Tactical-map inventory** (`FullMap`) — the `M` map gained a right-hand **loadout/inventory** sidebar:
   carried weapons (rarity-coloured, active marked, attachment count) and MEDS / ARMOR / GRENADES counts,
   alongside the existing north-up map with current+next storm circles and blips.
 - [x] **Robust overlay spawn** (`GameplayOverlaySpawner`) — the gameplay overlay (pause, minimap, full map,
@@ -302,6 +302,25 @@ prefabs), data-driven, and verified in Play via the MCP bridge.
   wind rush, chute deploy). `BattleRoyale` gained a `Dropping` phase that holds combat off until the player
   lands (with a time-out failsafe). Needs `MyShooter.Game` → `MyShooter.Player` (acyclic) so the mode can
   drive the drop.
+
+### ✅ Scorestreaks, scoreboard & bot variety (early Phase 5 content, landed alongside Phase 3)
+- [x] **Match stats** — `MatchStats` (Combat) subscribes once to the global `CombatEvents` bus and
+  attributes kills / deaths / damage / current streak onto each `Combatant` (no per-target wiring), the
+  same pattern the kill feed uses. Foundation for the scoreboard and scorestreaks.
+- [x] **Scoreboard** — `ScoreboardHud` (UI), hold **Tab** (gamepad Select / mobile `SCORE`): a ranked
+  table of every combatant by kills (K / D / damage), highlighting the local player, in every mode. The
+  map toggle moved off Tab to **M** / D-pad ← to free the conventional hold-Tab scoreboard.
+- [x] **Scorestreaks** — `ScorestreakController` (Player, attached by the modes like `DownedController`)
+  banks rewards from the player's own kill streak (UAV @ 4, Airstrike @ 7) and fires the next with **X** /
+  gamepad LB / mobile `STRK`; dying forfeits un-used rewards. **UAV** reveals every enemy across the whole
+  map on the radar (the minimap reads the shared `Scorestreaks` state in Combat); **Airstrike** walks a
+  line of falloff-damage explosions across where the player is looking, credited to the player. HUD chip +
+  earned/fired banner via `ScorestreakHud` (UI), which reads the shared `Scorestreaks` model so UI never
+  reaches into the Player-side controller.
+- [x] **Bot weapon archetypes** — `EnemyBot` rolls a `WeaponClass` (SMG / Rifle / LMG / Shotgun / Sniper)
+  on spawn that drives damage, range, cadence, spread and preferred spacing (tracer tinted per class), plus
+  a per-bot skill roll that tightens aim & reactions — so firefights vary instead of every bot playing the
+  same. The existing tactical steering (strafe / retreat / last-seen hunt) is unchanged.
 
 **Environment greybox (early Phase 5 content, landed alongside Phase 3):** `MyShooter.Level` —
 `ArenaBuilder` builds a designed arena (perimeter walls, cover, pillars, a platform with climbable

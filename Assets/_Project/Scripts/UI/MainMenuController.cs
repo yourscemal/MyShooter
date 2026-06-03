@@ -132,8 +132,9 @@ namespace MyShooter.UI
                 }
             }
 
-            cam.transform.position = new Vector3(0.4f, 1.2f, 3.7f);
-            cam.transform.LookAt(new Vector3(1.4f, 1.02f, 0f));
+            // Pull back and aim at mid-torso so the full body + pedestal frame on wide/short screens too.
+            cam.transform.position = new Vector3(0.5f, 1.15f, 4.2f);
+            cam.transform.LookAt(new Vector3(1.42f, 0.95f, 0f));
 
             // Lighting: a warm key, a cool rim from behind for separation, low ambient.
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
@@ -386,15 +387,18 @@ namespace MyShooter.UI
 
         private void BuildBrand(RectTransform parent)
         {
-            Text title = AddText(NewUi("Title", parent), "MYSHOOTER", 96, FontStyle.Bold, MenuStyle.Text);
-            Anchor(title.rectTransform, new Vector2(0f, 1f), new Vector2(70f, -210f), new Vector2(900f, 110f));
-            title.alignment = TextAnchor.LowerLeft;
+            // Stack vertically with explicit gaps so nothing overlaps: title text grows DOWN from its top
+            // edge (UpperLeft), then the accent stripe, then the mode tagline. The old layout used a tall
+            // LowerLeft box that pushed the title down onto the stripe and tagline.
+            Text title = AddText(NewUi("Title", parent), "MYSHOOTER", 92, FontStyle.Bold, MenuStyle.Text);
+            Anchor(title.rectTransform, new Vector2(0f, 1f), new Vector2(70f, -156f), new Vector2(1000f, 104f));
+            title.alignment = TextAnchor.UpperLeft;
 
             Image stripe = AddImage(NewUi("Stripe", parent), MenuStyle.Accent);
-            Anchor(stripe.rectTransform, new Vector2(0f, 1f), new Vector2(74f, -228f), new Vector2(220f, 6f));
+            Anchor(stripe.rectTransform, new Vector2(0f, 1f), new Vector2(74f, -262f), new Vector2(220f, 6f));
 
             _modeTagline = AddText(NewUi("Tagline", parent), "", 26, FontStyle.Normal, MenuStyle.Muted);
-            Anchor(_modeTagline.rectTransform, new Vector2(0f, 1f), new Vector2(76f, -290f), new Vector2(820f, 32f));
+            Anchor(_modeTagline.rectTransform, new Vector2(0f, 1f), new Vector2(76f, -282f), new Vector2(900f, 32f));
             _modeTagline.alignment = TextAnchor.UpperLeft;
         }
 

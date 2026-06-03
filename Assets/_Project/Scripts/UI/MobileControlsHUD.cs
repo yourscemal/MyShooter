@@ -148,11 +148,38 @@ namespace MyShooter.UI
             CreateMomentaryButton(parent, "Heal", new Vector2(-700f, 280f), 110f,
                 new Color(0.4f, 0.85f, 0.45f, 0.5f), _input.TriggerVirtualUse);
 
-            // Top-right system buttons (no Esc on a phone, so the pause + map live here).
+            // Scorestreak trigger (fires the next banked reward).
+            CreateMomentaryButton(parent, "STRK", new Vector2(-700f, 420f), 110f,
+                new Color(0.95f, 0.6f, 0.2f, 0.55f), _input.TriggerVirtualStreak);
+
+            // Top-right system buttons (no Esc on a phone, so the pause + map + scoreboard live here).
             CreateTopRightButton(parent, "II", new Vector2(-40f, -40f), 90f,
                 new Color(1f, 1f, 1f, 0.45f), _input.TriggerVirtualMenu);
             CreateTopRightButton(parent, "MAP", new Vector2(-150f, -40f), 90f,
                 new Color(1f, 0.7f, 0.3f, 0.5f), _input.TriggerVirtualMap);
+            CreateTopRightHeldButton(parent, "SCORE", new Vector2(-260f, -40f), 90f,
+                new Color(0.5f, 0.7f, 1f, 0.45f), held => _input.SetVirtualScoreboard(held));
+        }
+
+        private void CreateTopRightHeldButton(RectTransform parent, string label, Vector2 pos, float size,
+            Color color, System.Action<bool> onHeld)
+        {
+            GameObject go = NewUiObject(label, parent);
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
+            rt.sizeDelta = new Vector2(size, size);
+            rt.anchoredPosition = pos;
+            AddSprite(go, color, raycast: true);
+            if (_font != null)
+            {
+                GameObject text = NewUiObject("Label", rt);
+                RectTransform trt = text.GetComponent<RectTransform>();
+                trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = trt.offsetMax = Vector2.zero;
+                var t = text.AddComponent<Text>();
+                t.text = label; t.font = _font; t.fontSize = 22; t.alignment = TextAnchor.MiddleCenter;
+                t.color = Color.white; t.raycastTarget = false;
+            }
+            go.AddComponent<VirtualButton>().InitialiseHeld(onHeld);
         }
 
         private void CreateTopRightButton(RectTransform parent, string label, Vector2 pos, float size,

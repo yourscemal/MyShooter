@@ -45,10 +45,12 @@ namespace MyShooter.GameInput
         public event Action MenuTogglePerformed;
         /// <summary>Raised on the use-item key (heal/armour). </summary>
         public event Action UsePerformed;
-        /// <summary>Raised on the map key (Tab) — toggles the full-screen map.</summary>
+        /// <summary>Raised on the map key (M) — toggles the full-screen map.</summary>
         public event Action MapTogglePerformed;
         /// <summary>Place a contextual ping (location / enemy / loot) where the player is looking.</summary>
         public event Action PingPerformed;
+        /// <summary>Raised on the scorestreak key (X / gamepad left shoulder) — activates the next ready streak.</summary>
+        public event Action StreakPerformed;
 
         // ---- Continuous axes (polled by gameplay each frame) -----------------------------
 
@@ -87,11 +89,13 @@ namespace MyShooter.GameInput
         public bool FireHeld => ReadButton(_fire) || _virtualFire;
         /// <summary>Interact held (E / gamepad west) — used to channel a squad revive.</summary>
         public bool InteractHeld => ReadButton(_interact);
+        /// <summary>Scoreboard held (Tab / gamepad select) — shows the live scoreboard while held.</summary>
+        public bool ScoreboardHeld => ReadButton(_scoreboard) || _virtualScoreboard;
 
         // ---- Backing input actions -------------------------------------------------------
         private InputActionAsset _asset;
         private InputActionMap _playerMap;
-        private InputAction _move, _look, _jump, _sprint, _crouch, _fire, _aim, _reload, _swapWeapon, _grenade, _interact, _menu, _use, _map, _ping;
+        private InputAction _move, _look, _jump, _sprint, _crouch, _fire, _aim, _reload, _swapWeapon, _grenade, _interact, _menu, _use, _map, _ping, _scoreboard, _streak;
         private bool _callbacksHooked;
         private bool _lookFromPointer;
 
@@ -100,7 +104,7 @@ namespace MyShooter.GameInput
         private bool _virtualMoveActive;
         private Vector2 _virtualLook;
         private bool _virtualLookActive;
-        private bool _virtualSprint, _virtualCrouch, _virtualAim, _virtualFire;
+        private bool _virtualSprint, _virtualCrouch, _virtualAim, _virtualFire, _virtualScoreboard;
 
         // =================================================================================
         //  Lifecycle
@@ -205,14 +209,25 @@ namespace MyShooter.GameInput
             _use.AddBinding("<Keyboard>/h");
             _use.AddBinding("<Gamepad>/dpad/down");
 
+            // Map moved off Tab (now the scoreboard) to M / gamepad d-pad left.
             _map = _playerMap.AddAction("Map", InputActionType.Button);
-            _map.AddBinding("<Keyboard>/tab");
-            _map.AddBinding("<Gamepad>/select");
+            _map.AddBinding("<Keyboard>/m");
+            _map.AddBinding("<Gamepad>/dpad/left");
 
             _ping = _playerMap.AddAction("Ping", InputActionType.Button);
             _ping.AddBinding("<Mouse>/middleButton");
             _ping.AddBinding("<Keyboard>/z");
             _ping.AddBinding("<Gamepad>/dpad/right");
+
+            // Held: shows the scoreboard while down (classic hold-Tab).
+            _scoreboard = _playerMap.AddAction("Scoreboard", InputActionType.Button);
+            _scoreboard.AddBinding("<Keyboard>/tab");
+            _scoreboard.AddBinding("<Gamepad>/select");
+
+            // Momentary: activate the next earned scorestreak.
+            _streak = _playerMap.AddAction("Streak", InputActionType.Button);
+            _streak.AddBinding("<Keyboard>/x");
+            _streak.AddBinding("<Gamepad>/leftShoulder");
         }
 
         private void HookCallbacks()
@@ -227,6 +242,7 @@ namespace MyShooter.GameInput
             _use.performed += OnUse;
             _map.performed += OnMap;
             _ping.performed += OnPing;
+            _streak.performed += OnStreak;
             _callbacksHooked = true;
         }
 
@@ -242,6 +258,7 @@ namespace MyShooter.GameInput
             _use.performed -= OnUse;
             _map.performed -= OnMap;
             _ping.performed -= OnPing;
+            _streak.performed -= OnStreak;
             _callbacksHooked = false;
         }
 
@@ -254,6 +271,7 @@ namespace MyShooter.GameInput
         private void OnUse(InputAction.CallbackContext _) => UsePerformed?.Invoke();
         private void OnMap(InputAction.CallbackContext _) => MapTogglePerformed?.Invoke();
         private void OnPing(InputAction.CallbackContext _) => PingPerformed?.Invoke();
+        private void OnStreak(InputAction.CallbackContext _) => StreakPerformed?.Invoke();
         private void OnLook(InputAction.CallbackContext ctx) => _lookFromPointer = ctx.control.device is Pointer;
 
         private static Vector2 ReadVector(InputAction action) =>
@@ -307,5 +325,9 @@ namespace MyShooter.GameInput
         public void TriggerVirtualUse() => UsePerformed?.Invoke();
         public void TriggerVirtualMap() => MapTogglePerformed?.Invoke();
         public void TriggerVirtualPing() => PingPerformed?.Invoke();
+        public void TriggerVirtualStreak() => StreakPerformed?.Invoke();
+
+        /// <summary>Touch hold for the scoreboard (press in / release out).</summary>
+        public void SetVirtualScoreboard(bool held) => _virtualScoreboard = held;
     }
 }

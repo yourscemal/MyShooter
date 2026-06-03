@@ -57,6 +57,25 @@ namespace MyShooter.Combat
         /// <summary>The <see cref="Health"/> on this object, if its damageable is one (else null).</summary>
         public Health Health => _health;
 
+        // ---- match stats (fed by MatchStats from the global combat bus) ------------------
+        /// <summary>Kills this combatant has scored this match (scoreboard + scorestreaks).</summary>
+        public int Kills { get; private set; }
+        /// <summary>Times this combatant has been killed this match.</summary>
+        public int Deaths { get; private set; }
+        /// <summary>Total damage (health + armour) this combatant has dealt this match.</summary>
+        public float DamageDealt { get; private set; }
+        /// <summary>Current kill streak (consecutive kills without dying) — drives scorestreaks. Resets on death.</summary>
+        public int Streak { get; private set; }
+
+        /// <summary>Credits damage dealt. Called by <see cref="MatchStats"/>; not for gameplay code.</summary>
+        public void RecordDamage(float amount) => DamageDealt += Mathf.Max(0f, amount);
+
+        /// <summary>Credits a kill and advances the streak; returns the new streak. Called by <see cref="MatchStats"/>.</summary>
+        public int RecordKill() { Kills++; Streak++; return Streak; }
+
+        /// <summary>Records a death and breaks the streak. Called by <see cref="MatchStats"/>.</summary>
+        public void RecordDeath() { Deaths++; Streak = 0; }
+
         private Health _health;
 
         private static readonly List<Combatant> _all = new();

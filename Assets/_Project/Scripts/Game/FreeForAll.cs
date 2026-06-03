@@ -96,8 +96,10 @@ namespace MyShooter.Game
             if (player == null) { Debug.LogWarning($"{nameof(FreeForAll)}: no 'Player' found.", this); return; }
             if (!player.TryGetComponent(out _playerCombatant)) _playerCombatant = player.AddComponent<Combatant>();
             _playerCombatant.Team = Team.A;
-            _playerCombatant.DisplayName = "You";
+            _playerCombatant.DisplayName = MyShooter.Core.GameSettings.PlayerName;
             _kills[_playerCombatant] = 0;
+            if (player.GetComponent<MyShooter.Player.ScorestreakController>() == null)
+                player.AddComponent<MyShooter.Player.ScorestreakController>();
             if (player.TryGetComponent(out Health health)) Track(health);
         }
 

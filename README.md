@@ -58,12 +58,22 @@ day one to run on **desktop (keyboard/mouse + gamepad) and mobile (touch)** from
 | Interact / pick up | `E` | D-pad ↑ | Button |
 | **Revive squadmate** | hold `E` near a downed ally | hold D-pad ↑ | hold Button |
 | Use item (heal/armour) | `H` | D-pad ↓ | Button |
-| Map (tactical screen + inventory) | `Tab` | Select | Button |
+| Map (tactical screen + inventory) | `M` | D-pad ← | `MAP` button |
+| **Scoreboard** (hold) | `Tab` | Select | hold `SCORE` button |
+| **Scorestreak** (fire next reward) | `X` | LB | `STRK` button |
 | **Ping** (enemy / loot / location) | `Z` / `MMB` | D-pad → | Button |
 
 > **Revive & downed:** in battle royale you and your bot squadmates form a squad — a lethal hit while a
 > squadmate is alive **knocks** you (crawl + bleed out) instead of killing; a squadmate revives you by
 > holding `E`, and enemies finish a downed target. The squad is only out when every member is eliminated.
+
+> **Scorestreaks:** kills without dying bank rewards — a **UAV** (`X`) lights up every enemy on the radar
+> across the whole map, and an **Airstrike** walks a line of explosions across where you're looking. Banked
+> rewards are lost if you die. Hold `Tab` for the live **scoreboard** (kills / deaths / damage) in any mode.
+
+> **Enemy variety:** bots roll a weapon archetype on spawn — SMG rushers, riflemen, LMG suppressors,
+> shotgun corner-campers, and snipers holding long lanes — each with its own damage, range, cadence and
+> accuracy, plus a per-bot skill roll, so firefights aren't uniform.
 
 > **Preview the mobile touch HUD on desktop:** select `GameSystems` in the Hierarchy and tick
 > **Always Show** on the `Mobile Controls HUD` component, then press Play. On real touch devices

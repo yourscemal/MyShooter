@@ -28,6 +28,7 @@ namespace MyShooter.UI
         private readonly List<Image> _blips = new();
 
         private static readonly Color EnemyColor = new(0.95f, 0.25f, 0.2f, 1f);
+        private static readonly Color UavEnemyColor = new(1f, 0.85f, 0.2f, 1f); // bright while a UAV reveals
         private static readonly Color AllyColor = new(0.35f, 0.8f, 0.45f, 1f);
         private static readonly Color ZoneColor = new(1f, 0.3f, 0.25f, 0.9f);
 
@@ -66,7 +67,10 @@ namespace MyShooter.UI
                 }
             }
 
-            // Combatant blips.
+            // Combatant blips. A UAV sweep reveals enemies across the WHOLE map: their blips use an
+            // expanded range (true position instead of being pinned to the radar edge) and read brighter.
+            bool uav = Scorestreaks.UavActive;
+            float enemyScale = uav ? _radiusPx / 600f : scale;
             var all = Combatant.All;
             int used = 0;
             for (int i = 0; i < all.Count; i++)
@@ -74,12 +78,12 @@ namespace MyShooter.UI
                 Combatant c = all[i];
                 if (c == null || !c.IsAlive || c.transform == _player)
                     continue;
-                Vector2 rel = Project(c.transform.position - p, cos, sin) * scale;
+                bool ally = !MatchState.FriendlyFire && _playerCombatant != null && c.Team == _playerCombatant.Team;
+                Vector2 rel = Project(c.transform.position - p, cos, sin) * (ally ? scale : enemyScale);
                 if (rel.magnitude > _radiusPx) rel = rel.normalized * _radiusPx; // clamp to the radar edge
                 Image blip = BlipAt(used++);
                 blip.rectTransform.anchoredPosition = rel;
-                bool ally = !MatchState.FriendlyFire && _playerCombatant != null && c.Team == _playerCombatant.Team;
-                blip.color = ally ? AllyColor : EnemyColor;
+                blip.color = ally ? AllyColor : (uav ? UavEnemyColor : EnemyColor);
             }
             for (int i = used; i < _blips.Count; i++)
                 _blips[i].enabled = false;

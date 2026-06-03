@@ -348,6 +348,9 @@ namespace MyShooter.Game
             if (_player.GetComponent<DownedController>() == null)
                 _player.AddComponent<DownedController>();
 
+            if (_player.GetComponent<ScorestreakController>() == null)
+                _player.AddComponent<ScorestreakController>();
+
             if (TryGroundPoint(out Vector3 spawn))
                 _player.transform.position = spawn + Vector3.up * 1.1f;
 

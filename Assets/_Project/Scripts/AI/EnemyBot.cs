@@ -19,6 +19,9 @@ namespace MyShooter.AI
     [RequireComponent(typeof(Combatant))]
     public class EnemyBot : MonoBehaviour
     {
+        /// <summary>Weapon archetype a bot fights with — drives damage, range, cadence, spread and spacing.</summary>
+        public enum WeaponClass { Smg, Rifle, Lmg, Shotgun, Sniper }
+
         [Header("Senses")]
         [SerializeField] private float _detectionRange = 45f;
         [SerializeField] private float _eyeHeight = 1.6f;
@@ -40,6 +43,14 @@ namespace MyShooter.AI
         [SerializeField] private float _damage = 8f;
         [Tooltip("Aim error in degrees — higher = bots miss more (less brutal).")]
         [SerializeField] private float _aimSpread = 4f;
+
+        [Header("Loadout")]
+        [Tooltip("Weapon class this bot fights with. Auto-assigned a random archetype in Awake unless set "
+            + "first via SetWeaponClass — it drives damage, range, cadence, accuracy and preferred distance.")]
+        [SerializeField] private WeaponClass _weaponClass = WeaponClass.Rifle;
+        [Tooltip("Per-bot skill 0..1 (auto-randomised): higher = tighter aim and faster reactions.")]
+        [SerializeField, Range(0f, 1f)] private float _skill = 0.5f;
+        private bool _archetypeAssigned;
 
         [Header("Life")]
         [SerializeField] private float _respawnDelay = 4.8f;
@@ -134,10 +145,66 @@ namespace MyShooter.AI
             _audio.maxDistance = 80f;
             _audio.rolloffMode = AudioRolloffMode.Linear;
 
-            // Per-bot personality so they don't all behave identically (no change to accuracy).
-            _reactionDelay = UnityEngine.Random.Range(0.18f, 0.5f);
-            _preferredRange *= UnityEngine.Random.Range(0.8f, 1.25f);
-            _attackCooldown *= UnityEngine.Random.Range(0.85f, 1.2f);
+            // Pick a weapon archetype (unless a mode pre-assigned one) so firefights feel varied — an SMG
+            // bot rushes and sprays, a sniper holds long lanes, a shotgunner hunts corners, etc.
+            if (!_archetypeAssigned)
+            {
+                _skill = UnityEngine.Random.value;
+                AssignArchetype(RandomClass());
+            }
+
+            // Per-bot personality on top of the archetype: skill tightens aim & reactions, plus small jitter
+            // so no two bots of the same class play identically.
+            _reactionDelay = UnityEngine.Random.Range(0.18f, 0.5f) * Mathf.Lerp(1.35f, 0.65f, _skill);
+            _preferredRange *= UnityEngine.Random.Range(0.85f, 1.2f);
+            _attackCooldown *= UnityEngine.Random.Range(0.9f, 1.15f);
+            _aimSpread *= Mathf.Lerp(1.5f, 0.65f, _skill);
+        }
+
+        /// <summary>Forces a weapon archetype (modes may call this before/after spawn); re-tunes combat stats.</summary>
+        public void SetWeaponClass(WeaponClass weaponClass) => AssignArchetype(weaponClass);
+
+        private static WeaponClass RandomClass()
+        {
+            float r = UnityEngine.Random.value;
+            if (r < 0.30f) return WeaponClass.Smg;
+            if (r < 0.62f) return WeaponClass.Rifle;
+            if (r < 0.78f) return WeaponClass.Lmg;
+            if (r < 0.90f) return WeaponClass.Shotgun;
+            return WeaponClass.Sniper;
+        }
+
+        /// <summary>Applies the per-class combat profile (and tints the tracer for readability).</summary>
+        private void AssignArchetype(WeaponClass weaponClass)
+        {
+            _archetypeAssigned = true;
+            _weaponClass = weaponClass;
+            Color tracer;
+            switch (weaponClass)
+            {
+                case WeaponClass.Smg:
+                    _damage = 6f; _attackRange = 22f; _attackCooldown = 0.10f; _aimSpread = 5.5f;
+                    _preferredRange = 9f; _detectionRange = 40f; _moveSpeed = 4.2f; _strafeSpeed = 3.2f;
+                    tracer = new Color(1f, 0.85f, 0.3f, 1f); break;
+                case WeaponClass.Lmg:
+                    _damage = 8f; _attackRange = 36f; _attackCooldown = 0.11f; _aimSpread = 5f;
+                    _preferredRange = 22f; _detectionRange = 50f; _moveSpeed = 2.9f; _strafeSpeed = 1.8f;
+                    tracer = new Color(1f, 0.45f, 0.15f, 1f); break;
+                case WeaponClass.Shotgun:
+                    _damage = 26f; _attackRange = 12f; _attackCooldown = 0.9f; _aimSpread = 7.5f;
+                    _preferredRange = 7f; _detectionRange = 30f; _moveSpeed = 4.4f; _strafeSpeed = 3f;
+                    tracer = new Color(1f, 0.4f, 0.25f, 1f); break;
+                case WeaponClass.Sniper:
+                    _damage = 40f; _attackRange = 85f; _attackCooldown = 1.7f; _aimSpread = 1.2f;
+                    _preferredRange = 42f; _detectionRange = 80f; _moveSpeed = 2.6f; _strafeSpeed = 1.4f;
+                    tracer = new Color(0.5f, 0.8f, 1f, 1f); break;
+                default: // Rifle
+                    _damage = 9f; _attackRange = 32f; _attackCooldown = 0.16f; _aimSpread = 3.5f;
+                    _preferredRange = 18f; _detectionRange = 48f; _moveSpeed = 3.6f; _strafeSpeed = 2.6f;
+                    tracer = new Color(1f, 0.6f, 0.2f, 1f); break;
+            }
+            if (_tracer != null && _tracer.material != null && _tracer.material.HasProperty("_BaseColor"))
+                _tracer.material.SetColor("_BaseColor", tracer);
         }
 
         /// <summary>Keeps the floating name tag facing the camera (cheap per-frame billboard).</summary>
