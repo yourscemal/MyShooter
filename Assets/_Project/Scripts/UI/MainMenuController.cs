@@ -120,7 +120,7 @@ namespace MyShooter.UI
                 _character = soldier.transform;
                 _characterMount = soldier.GetComponentInChildren<WeaponMount>();
                 ApplyLoadoutToCharacter();
-                TintTactical(soldier);
+                OperatorSkins.ApplyTo(soldier, GameSettings.OperatorSkin);
 
                 // Keep the animator in a calm idle (no movement) so it reads as a hero pose.
                 var anim = soldier.GetComponentInChildren<Animator>();
@@ -185,27 +185,6 @@ namespace MyShooter.UI
             l.intensity = intensity;
             l.shadows = name == "KeyLight" ? LightShadows.Soft : LightShadows.None;
             return l;
-        }
-
-        // The shared Soldier rig ships textureless (bright white). In-game bots are tinted olive-drab;
-        // match that here so the menu hero reads as a soldier, not a mannequin.
-        private static void TintTactical(GameObject soldier)
-        {
-            var tactical = new Color(0.18f, 0.21f, 0.16f, 1f);
-            foreach (var smr in soldier.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-            {
-                var mats = smr.materials; // instances, so we don't mutate the shared asset
-                foreach (var mat in mats)
-                {
-                    if (mat == null) continue;
-                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tactical); // URP/Lit
-                    if (mat.HasProperty("_Color")) mat.SetColor("_Color", tactical);          // legacy
-                    mat.color = tactical;
-                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.2f);
-                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.05f);
-                }
-                smr.materials = mats;
-            }
         }
 
         private void ApplyLoadoutToCharacter()
@@ -575,6 +554,7 @@ namespace MyShooter.UI
             sub.alignment = TextAnchor.MiddleCenter;
 
             // Weapon list (selectable primaries from the database).
+            RectTransform panelRt = panel.GetComponent<RectTransform>();
             float y = -180f;
             var db = WeaponDatabase.Instance;
             if (db != null)
@@ -583,14 +563,163 @@ namespace MyShooter.UI
                 {
                     if (w == null || w.IsMelee) continue;
                     WeaponConfig cfg = w;
-                    BuildWeaponRow(panel.GetComponent<RectTransform>(), cfg, new Vector2(0f, y));
+                    BuildWeaponRow(panelRt, cfg, new Vector2(0f, y));
                     y -= 150f;
                 }
             }
 
-            CreateButton(panel.GetComponent<RectTransform>(), "BACK", new Vector2(0f, 0f), () => _loadoutPanel.SetActive(false),
+            y = BuildAttachmentSection(panelRt, y);
+            BuildOperatorSection(panelRt, y);
+
+            CreateButton(panelRt, "BACK", new Vector2(0f, 0f), () => _loadoutPanel.SetActive(false),
                 false, 300f, 76f, anchor: new Vector2(0.5f, 0f), anchoredPos: new Vector2(0f, 60f));
             return overlay;
+        }
+
+        /// <summary>Destroys and rebuilds the loadout panel so every row/cycler/swatch reflects fresh state.</summary>
+        private void RebuildLoadoutPanel()
+        {
+            bool wasActive = _loadoutPanel.activeSelf;
+            Destroy(_loadoutPanel);
+            _loadoutPanel = BuildLoadoutPanel(_root);
+            _loadoutPanel.SetActive(wasActive);
+        }
+
+        // ---- attachment fitting (per equipped primary) ------------------------------------------
+
+        private static readonly AttachmentSlot[] FitSlots =
+            { AttachmentSlot.Optic, AttachmentSlot.Magazine, AttachmentSlot.Barrel, AttachmentSlot.Grip };
+
+        /// <summary>Builds the per-slot attachment cyclers for the equipped primary. Returns the next free y.</summary>
+        private float BuildAttachmentSection(RectTransform panel, float y)
+        {
+            string weapon = GameSettings.SelectedWeapon;
+            Text label = AddText(NewUi("AttachLabel", panel), "ATTACHMENTS  ·  " + weapon.ToUpperInvariant(),
+                22, FontStyle.Bold, MenuStyle.Muted);
+            Anchor(label.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, y - 6f), new Vector2(780f, 26f));
+            label.alignment = TextAnchor.MiddleCenter;
+
+            float cy = y - 40f;
+            float cx = -292.5f; // 4 cyclers of 185 + 10 gaps, centred in the 780 content width
+            foreach (AttachmentSlot slot in FitSlots)
+            {
+                BuildFitCycler(panel, weapon, slot, new Vector2(cx, cy));
+                cx += 195f;
+            }
+            return cy - 96f;
+        }
+
+        /// <summary>One attachment-slot cycler: slot caption, current fit (or —), and &lt; &gt; arrows.</summary>
+        private void BuildFitCycler(RectTransform panel, string weapon, AttachmentSlot slot, Vector2 pos)
+        {
+            GameObject box = NewUi(slot + "Cycler", panel);
+            Image bg = AddImage(box, new Color(0.11f, 0.12f, 0.16f, 1f));
+            Anchor(bg.rectTransform, new Vector2(0.5f, 1f), pos, new Vector2(185f, 76f));
+
+            Text cap = AddText(NewUi("Cap", bg.rectTransform), slot.ToString().ToUpperInvariant(),
+                16, FontStyle.Bold, MenuStyle.Muted);
+            Anchor(cap.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(180f, 18f));
+            cap.alignment = TextAnchor.MiddleCenter;
+
+            string current = CurrentFit(weapon, slot);
+            Text value = AddText(NewUi("Value", bg.rectTransform), current ?? "—",
+                18, FontStyle.Bold, current != null ? MenuStyle.Accent : MenuStyle.Text);
+            Anchor(value.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(120f, 40f));
+            value.alignment = TextAnchor.MiddleCenter;
+
+            BuildFitArrow(bg.rectTransform, "<", new Vector2(-72f, -10f), () => { CycleFit(weapon, slot, -1); RebuildLoadoutPanel(); });
+            BuildFitArrow(bg.rectTransform, ">", new Vector2(72f, -10f), () => { CycleFit(weapon, slot, +1); RebuildLoadoutPanel(); });
+        }
+
+        private void BuildFitArrow(RectTransform parent, string glyph, Vector2 pos, Action onClick)
+        {
+            GameObject go = NewUi("Arrow" + glyph, parent);
+            Image img = AddImage(go, MenuStyle.ButtonIdle);
+            Anchor(img.rectTransform, new Vector2(0.5f, 0.5f), pos, new Vector2(32f, 32f));
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.onClick.AddListener(() => onClick());
+            Text t = AddText(NewUi("Glyph", img.rectTransform), glyph, 22, FontStyle.Bold, MenuStyle.Accent);
+            Stretch(t.rectTransform);
+            t.alignment = TextAnchor.MiddleCenter;
+        }
+
+        /// <summary>The display name fitted to this weapon's slot (from settings), or null when bare.</summary>
+        private static string CurrentFit(string weapon, AttachmentSlot slot)
+        {
+            foreach (string n in GameSettings.GetWeaponAttachments(weapon))
+            {
+                WeaponAttachment a = AttachmentCatalog.Find(n);
+                if (a != null && a.Slot == slot) return a.DisplayName;
+            }
+            return null;
+        }
+
+        /// <summary>Steps the slot's fit through [none, option0, option1, …] and persists the new set.</summary>
+        private static void CycleFit(string weapon, AttachmentSlot slot, int dir)
+        {
+            var options = AttachmentCatalog.OptionsFor(slot);
+            string current = CurrentFit(weapon, slot);
+            int index = -1; // -1 = none
+            for (int i = 0; i < options.Count; i++)
+                if (options[i].DisplayName == current) { index = i; break; }
+
+            int count = options.Count + 1;
+            index = ((index + 1 + dir) % count + count) % count - 1;
+            string next = index < 0 ? null : options[index].DisplayName;
+
+            var keep = new System.Collections.Generic.List<string>();
+            foreach (string n in GameSettings.GetWeaponAttachments(weapon))
+            {
+                WeaponAttachment a = AttachmentCatalog.Find(n);
+                if (a != null && a.Slot != slot) keep.Add(a.DisplayName);
+            }
+            if (next != null) keep.Add(next);
+            GameSettings.SetWeaponAttachments(weapon, keep.ToArray());
+            GameSettings.Apply();
+        }
+
+        // ---- operator skin ---------------------------------------------------------------------
+
+        /// <summary>Skin swatch row: click a colour to wear it — the 3D hero re-tints live.</summary>
+        private void BuildOperatorSection(RectTransform panel, float y)
+        {
+            Text label = AddText(NewUi("OperatorLabel", panel), "OPERATOR SKIN", 22, FontStyle.Bold, MenuStyle.Muted);
+            Anchor(label.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, y - 6f), new Vector2(780f, 26f));
+            label.alignment = TextAnchor.MiddleCenter;
+
+            float sy = y - 40f;
+            float sx = -310f; // 6 swatches of 116 + 8 gaps, centred in the 780 content width
+            for (int i = 0; i < OperatorSkins.All.Length; i++)
+            {
+                int idx = i;
+                OperatorSkins.Skin skin = OperatorSkins.All[i];
+                bool selected = GameSettings.OperatorSkin == i;
+
+                GameObject go = NewUi(skin.Name + "Swatch", panel);
+                Image img = AddImage(go, skin.Body);
+                Anchor(img.rectTransform, new Vector2(0.5f, 1f), new Vector2(sx, sy), new Vector2(116f, 56f));
+
+                Image edge = AddImage(NewUi("Edge", img.rectTransform), selected ? MenuStyle.Accent : new Color(1f, 1f, 1f, 0.12f));
+                Anchor(edge.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(108f, 4f));
+
+                Text name = AddText(NewUi("Name", img.rectTransform), skin.Name, 16,
+                    FontStyle.Bold, selected ? MenuStyle.Accent : new Color(1f, 1f, 1f, 0.85f));
+                Stretch(name.rectTransform);
+                name.alignment = TextAnchor.MiddleCenter;
+
+                var btn = go.AddComponent<Button>();
+                btn.targetGraphic = img;
+                btn.onClick.AddListener(() =>
+                {
+                    GameSettings.OperatorSkin = idx;
+                    GameSettings.Apply();
+                    if (_character != null)
+                        OperatorSkins.ApplyTo(_character.gameObject, idx); // re-tint the hero live
+                    RebuildLoadoutPanel();
+                });
+                sx += 124f;
+            }
         }
 
         private void BuildWeaponRow(RectTransform parent, WeaponConfig cfg, Vector2 pos)
@@ -624,12 +753,8 @@ namespace MyShooter.UI
             {
                 GameSettings.SelectedWeapon = cfg.name;
                 GameSettings.Apply();
-                ApplyLoadoutToCharacter();        // swap the gun the menu soldier is holding, live
-                // Rebuild the panel so every row's EQUIPPED / SELECT marker reflects the new choice.
-                bool wasActive = _loadoutPanel.activeSelf;
-                Destroy(_loadoutPanel);
-                _loadoutPanel = BuildLoadoutPanel(_root);
-                _loadoutPanel.SetActive(wasActive);
+                ApplyLoadoutToCharacter();   // swap the gun the menu soldier is holding, live
+                RebuildLoadoutPanel();       // refresh EQUIPPED markers + the attachment section's weapon
             });
         }
 

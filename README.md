@@ -75,6 +75,12 @@ day one to run on **desktop (keyboard/mouse + gamepad) and mobile (touch)** from
 > shotgun corner-campers, and snipers holding long lanes — each with its own damage, range, cadence and
 > accuracy, plus a per-bot skill roll, so firefights aren't uniform.
 
+> **Customisation:** the **LOADOUT** screen sets your primary weapon, its **attachments** (optic /
+> magazine / barrel / grip, each with real stat trade-offs, carried into TDM & FFA — battle royale stays
+> scavenge-only), and your **operator skin** (six colour schemes, previewed live on the menu character and
+> worn by your in-game body). The crosshair is **dynamic** — it blooms with hip spread, movement, airtime
+> and sustained fire, and snaps tight when aiming — so the reticle reads your real accuracy.
+
 > **Preview the mobile touch HUD on desktop:** select `GameSystems` in the Hierarchy and tick
 > **Always Show** on the `Mobile Controls HUD` component, then press Play. On real touch devices
 > the HUD appears automatically and is hidden on desktop.

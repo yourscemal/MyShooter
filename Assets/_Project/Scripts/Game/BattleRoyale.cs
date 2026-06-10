@@ -110,9 +110,12 @@ namespace MyShooter.Game
             PlayerPlacement = 0;
             _supplyTimer = _firstSupplySeconds;
             _consumablePool = Resources.LoadAll<ConsumableConfig>("Loot");
-            _attachmentPool = Resources.LoadAll<WeaponAttachment>("Loot");
             if (_consumablePool == null || _consumablePool.Length == 0) _consumablePool = BuildDefaultConsumables();
-            if (_attachmentPool == null || _attachmentPool.Length == 0) _attachmentPool = BuildDefaultAttachments();
+            // Attachments come from the shared catalog (authored Resources/Loot or the built-in set) so the
+            // ground loot here, the menu loadout, and the player's persisted fits all agree on the same items.
+            var catalog = AttachmentCatalog.All;
+            _attachmentPool = new WeaponAttachment[catalog.Count];
+            for (int i = 0; i < catalog.Count; i++) _attachmentPool[i] = catalog[i];
             StartAmbience();
             RegisterPlayer();
             SpawnField();
@@ -291,27 +294,6 @@ namespace MyShooter.Game
                 Make("Bandage", ConsumableType.Heal, 25f, 1.5f, 3, Rarity.Common, new Color(0.95f, 0.5f, 0.5f)),
                 Make("Med-Kit", ConsumableType.Heal, 100f, 4f, 1, Rarity.Rare, new Color(1f, 0.35f, 0.35f)),
                 Make("Armor Plate", ConsumableType.Armor, 50f, 2.5f, 1, Rarity.Uncommon, new Color(0.4f, 0.7f, 1f)),
-            };
-        }
-
-        private static WeaponAttachment[] BuildDefaultAttachments()
-        {
-            WeaponAttachment Make(string n, AttachmentSlot s, Rarity r,
-                float dmg, float fr, float spread, float recoil, float ads, float mag)
-            {
-                var a = ScriptableObject.CreateInstance<WeaponAttachment>();
-                a.DisplayName = n; a.Slot = s; a.Rarity = r;
-                a.DamageMultiplier = dmg; a.FireRateMultiplier = fr; a.SpreadMultiplier = spread;
-                a.RecoilMultiplier = recoil; a.AdsSpeedMultiplier = ads; a.MagazineMultiplier = mag;
-                return a;
-            }
-            return new[]
-            {
-                Make("Red Dot", AttachmentSlot.Optic, Rarity.Uncommon, 1f, 1f, 1f, 1f, 1.35f, 1f),
-                Make("Extended Mag", AttachmentSlot.Magazine, Rarity.Rare, 1f, 1f, 1f, 1f, 1f, 1.5f),
-                Make("Compensator", AttachmentSlot.Barrel, Rarity.Uncommon, 1f, 1f, 1f, 0.7f, 1f, 1f),
-                Make("Vertical Grip", AttachmentSlot.Grip, Rarity.Uncommon, 1f, 1f, 0.7f, 1f, 1f, 1f),
-                Make("Heavy Barrel", AttachmentSlot.Barrel, Rarity.Epic, 1.2f, 0.95f, 1f, 1.12f, 1f, 1f),
             };
         }
 

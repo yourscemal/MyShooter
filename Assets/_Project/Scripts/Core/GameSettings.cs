@@ -23,6 +23,8 @@ namespace MyShooter.Core
         private const string PlatformDefaultsKey = "settings.platformDefaultsApplied";
         private const string NameKey = "profile.playerName";
         private const string WeaponKey = "loadout.primaryWeapon";
+        private const string SkinKey = "profile.operatorSkin";
+        private const string AttachmentsKeyPrefix = "loadout.attachments."; // + weapon asset name
 
         /// <summary>Selectable frame-rate caps. 0 = uncapped (the device decides).</summary>
         public static readonly int[] FpsOptions = { 30, 60, 120, 0 };
@@ -98,6 +100,33 @@ namespace MyShooter.Core
         {
             get => PlayerPrefs.GetString(WeaponKey, "MP7");
             set => PlayerPrefs.SetString(WeaponKey, value ?? "");
+        }
+
+        /// <summary>Index into <see cref="OperatorSkins.All"/> — the player's chosen appearance.</summary>
+        public static int OperatorSkin
+        {
+            get => OperatorSkins.ClampIndex(PlayerPrefs.GetInt(SkinKey, 0));
+            set => PlayerPrefs.SetInt(SkinKey, OperatorSkins.ClampIndex(value));
+        }
+
+        /// <summary>
+        /// Attachment display-names fitted to <paramref name="weapon"/> in the Loadout screen (one per slot;
+        /// empty array = bare weapon). Stored as names so Core stays free of Weapons types — callers resolve
+        /// them through the attachment catalog. Applied to starting weapons at spawn (BR stays scavenge-only).
+        /// </summary>
+        public static string[] GetWeaponAttachments(string weapon)
+        {
+            if (string.IsNullOrEmpty(weapon)) return System.Array.Empty<string>();
+            string raw = PlayerPrefs.GetString(AttachmentsKeyPrefix + weapon, "");
+            return string.IsNullOrEmpty(raw) ? System.Array.Empty<string>() : raw.Split('|');
+        }
+
+        /// <summary>Persists the attachment names fitted to <paramref name="weapon"/> (see <see cref="GetWeaponAttachments"/>).</summary>
+        public static void SetWeaponAttachments(string weapon, string[] names)
+        {
+            if (string.IsNullOrEmpty(weapon)) return;
+            PlayerPrefs.SetString(AttachmentsKeyPrefix + weapon,
+                names == null || names.Length == 0 ? "" : string.Join("|", names));
         }
 
         /// <summary>

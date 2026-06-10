@@ -84,6 +84,17 @@ namespace MyShooter.Player
         private float _mountAir;     // 0..1 eased airborne lower
         private bool _meleeStabbing; // true while a stab coroutine owns the mounted transform
 
+        // Look sway: the mounted gun lags a touch behind camera turns (and recentres when the view settles),
+        // which sells weapon weight. Derived from the camera's own rotation delta so it needs no input refs,
+        // normalised to a 60 fps reference so the feel is framerate-independent. Damped hard while aiming.
+        private Vector2 _sway;            // smoothed (yaw, pitch) turn rate, degrees per reference-frame
+        private float _lastCamYaw, _lastCamPitch;
+        private bool _swayInitialised;
+        private const float SwayMaxDeg = 6f;       // clamp so a flick shake stays subtle
+        private const float SwayResponse = 9f;     // how quickly the lag catches up
+        private const float SwayPosPerDeg = 0.0018f;
+        private const float SwayRotPerDeg = 0.55f;
+
         private Transform _muzzleFlash;
         private Light _muzzleLight;
         private Coroutine _flashRoutine;
@@ -490,6 +501,30 @@ namespace MyShooter.Player
             // Airborne: drop the weapon to a relaxed low-ready instead of staying trained.
             pos += Vector3.down * (0.045f * _mountAir);
             rot *= Quaternion.Euler(18f * _mountAir, -12f * _mountAir, 0f);
+
+            // Look sway: lag opposite the camera's turn, with a hint of roll, then recentre.
+            if (_playerCamera != null && dt > 0f)
+            {
+                Vector3 camEuler = _playerCamera.eulerAngles;
+                if (!_swayInitialised)
+                {
+                    _lastCamYaw = camEuler.y;
+                    _lastCamPitch = camEuler.x;
+                    _swayInitialised = true;
+                }
+                float refFrame = 1f / 60f; // normalise the per-frame delta to a 60 fps reference
+                float yawRate = Mathf.Clamp(Mathf.DeltaAngle(_lastCamYaw, camEuler.y) / dt * refFrame, -SwayMaxDeg, SwayMaxDeg);
+                float pitchRate = Mathf.Clamp(Mathf.DeltaAngle(_lastCamPitch, camEuler.x) / dt * refFrame, -SwayMaxDeg, SwayMaxDeg);
+                _lastCamYaw = camEuler.y;
+                _lastCamPitch = camEuler.x;
+                _sway = Vector2.Lerp(_sway, new Vector2(yawRate, pitchRate), 1f - Mathf.Exp(-SwayResponse * dt));
+
+                float swayDamp = 1f - 0.8f * _mountAds; // sights stay glued to centre while aiming
+                pos += new Vector3(-_sway.x * SwayPosPerDeg, _sway.y * SwayPosPerDeg, 0f) * swayDamp;
+                rot *= Quaternion.Euler(-_sway.y * SwayRotPerDeg * swayDamp,
+                    -_sway.x * SwayRotPerDeg * swayDamp,
+                    _sway.x * SwayRotPerDeg * 0.5f * swayDamp);
+            }
 
             _mountedModel.transform.localPosition = pos;
             _mountedModel.transform.localRotation = rot;

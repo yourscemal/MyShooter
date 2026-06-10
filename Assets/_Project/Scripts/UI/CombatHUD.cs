@@ -53,6 +53,15 @@ namespace MyShooter.UI
         private float _damageFlashAlpha;
         private float _healthNorm = 1f;
 
+        // Dynamic crosshair: the four arms breathe with effective spread, movement, airtime and fire bloom,
+        // and snap tight while aiming — so the reticle communicates real accuracy instead of sitting static.
+        private readonly List<RectTransform> _crossBars = new();
+        private readonly List<Vector2> _crossDirs = new();
+        private FirstPersonController _playerController;
+        private PlayerWeapons _playerWeapons;
+        private float _crossBloom;
+        private float _crossOffset = 16f;
+
         private void Start()
         {
             if (_weapon == null) { Debug.LogError($"{nameof(CombatHUD)} on '{name}' has no Weapon assigned.", this); return; }
@@ -66,6 +75,13 @@ namespace MyShooter.UI
             if (_looter == null) _looter = FindFirstObjectByType<PlayerLooter>();
             if (_inventory == null && _playerHealth != null) _inventory = _playerHealth.GetComponent<PlayerInventory>();
             if (_inventory == null) _inventory = FindFirstObjectByType<PlayerInventory>();
+            if (_playerHealth != null)
+            {
+                _playerController = _playerHealth.GetComponent<FirstPersonController>();
+                _playerWeapons = _playerHealth.GetComponent<PlayerWeapons>();
+            }
+            if (_playerController == null) _playerController = FindFirstObjectByType<FirstPersonController>();
+            if (_playerWeapons == null) _playerWeapons = FindFirstObjectByType<PlayerWeapons>();
 
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (_font == null) _font = Font.CreateDynamicFontFromOSFont("Arial", 24);
@@ -75,6 +91,7 @@ namespace MyShooter.UI
             _weapon.AmmoChanged += OnAmmoChanged;
             _weapon.HitRegistered += OnHitRegistered;
             _weapon.ReloadStarted += OnReloadStarted;
+            _weapon.Fired += OnFiredBloom;
             OnAmmoChanged(_weapon.Magazine, _weapon.Reserve);
 
             if (_playerHealth != null)
@@ -113,6 +130,7 @@ namespace MyShooter.UI
                 _weapon.AmmoChanged -= OnAmmoChanged;
                 _weapon.HitRegistered -= OnHitRegistered;
                 _weapon.ReloadStarted -= OnReloadStarted;
+                _weapon.Fired -= OnFiredBloom;
             }
             if (_playerHealth != null)
             {
@@ -172,7 +190,33 @@ namespace MyShooter.UI
                 float p = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
                 _healthFillImg.color = Color.Lerp(Hurt, new Color(1f, 0.5f, 0.3f), p);
             }
+            TickCrosshair(Time.deltaTime);
         }
+
+        /// <summary>Eases the crosshair arms toward an offset that reflects current real accuracy.</summary>
+        private void TickCrosshair(float dt)
+        {
+            if (_crossBars.Count == 0) return;
+            _crossBloom = Mathf.MoveTowards(_crossBloom, 0f, 4.5f * dt);
+
+            bool aiming = _playerWeapons != null && _playerWeapons.IsAiming;
+            bool melee = _weapon != null && _weapon.Config != null && _weapon.Config.IsMelee;
+            float spread01 = !melee && _weapon != null && _weapon.Config != null
+                ? Mathf.Clamp01(_weapon.EffectiveSpread / 5f) : 0f;
+            float move01 = _playerController != null ? _playerController.NormalizedSpeed : 0f;
+            float air = _playerController != null && !_playerController.IsGrounded ? 1f : 0f;
+            float crouch = _playerController != null && _playerController.IsCrouching ? -4f : 0f;
+
+            float target = aiming
+                ? 8f // sights are up — the reticle pulls in tight
+                : 14f + 18f * spread01 + 12f * move01 + 10f * air + crouch + 20f * _crossBloom;
+            _crossOffset = Mathf.Lerp(_crossOffset, target, 1f - Mathf.Exp(-14f * dt));
+
+            for (int i = 0; i < _crossBars.Count; i++)
+                _crossBars[i].anchoredPosition = _crossDirs[i] * _crossOffset;
+        }
+
+        private void OnFiredBloom() => _crossBloom = Mathf.Min(1f, _crossBloom + 0.5f);
 
         // ---- event handlers --------------------------------------------------------------
 
@@ -438,10 +482,18 @@ namespace MyShooter.UI
         private void BuildCrosshair(RectTransform parent)
         {
             CreateBar(parent, "Dot", new Vector2(4f, 4f), Vector2.zero, _crosshairColor);
-            CreateBar(parent, "Up", new Vector2(2f, 12f), new Vector2(0f, 16f), _crosshairColor);
-            CreateBar(parent, "Down", new Vector2(2f, 12f), new Vector2(0f, -16f), _crosshairColor);
-            CreateBar(parent, "Left", new Vector2(12f, 2f), new Vector2(-16f, 0f), _crosshairColor);
-            CreateBar(parent, "Right", new Vector2(12f, 2f), new Vector2(16f, 0f), _crosshairColor);
+            AddCrossArm(parent, "Up", new Vector2(2f, 12f), Vector2.up);
+            AddCrossArm(parent, "Down", new Vector2(2f, 12f), Vector2.down);
+            AddCrossArm(parent, "Left", new Vector2(12f, 2f), Vector2.left);
+            AddCrossArm(parent, "Right", new Vector2(12f, 2f), Vector2.right);
+        }
+
+        /// <summary>One crosshair arm, registered so <see cref="TickCrosshair"/> can slide it along its axis.</summary>
+        private void AddCrossArm(RectTransform parent, string name, Vector2 size, Vector2 dir)
+        {
+            Image bar = CreateBar(parent, name, size, dir * _crossOffset, _crosshairColor);
+            _crossBars.Add(bar.rectTransform);
+            _crossDirs.Add(dir);
         }
 
         private void BuildHitmarker(RectTransform parent)

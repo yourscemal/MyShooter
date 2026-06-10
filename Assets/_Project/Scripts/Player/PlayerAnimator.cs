@@ -53,6 +53,10 @@ namespace MyShooter.Player
 
             if (_animator != null)
                 _animator.applyRootMotion = false; // the CharacterController owns movement
+
+            // Wear the operator skin chosen in the menu — this body is what spectators/other players see.
+            if (_animator != null)
+                MyShooter.Core.OperatorSkins.ApplyTo(_animator.gameObject, MyShooter.Core.GameSettings.OperatorSkin);
         }
 
         private void OnEnable()

@@ -322,6 +322,24 @@ prefabs), data-driven, and verified in Play via the MCP bridge.
   a per-bot skill roll that tightens aim & reactions — so firefights vary instead of every bot playing the
   same. The existing tactical steering (strafe / retreat / last-seen hunt) is unchanged.
 
+### ✅ Customisation & feel pass (early Phase 5 content, landed alongside Phase 3)
+- [x] **Operator skins** — `OperatorSkins` (Core): six named colour schemes for the textureless Soldier rig,
+  persisted via `GameSettings.OperatorSkin`. Selected from swatches in the Loadout screen (the 3D menu hero
+  re-tints live) and worn in-game by the player's third-person body (`PlayerAnimator` applies it at spawn).
+  Replaced the menu's hardcoded olive `TintTactical`. Skinned-renderer-only so mounted weapons keep their look.
+- [x] **Pre-match attachments** — `AttachmentCatalog` (Weapons) is the single source of attachment truth
+  (authored `Resources/Loot` assets when present, else a built-in set of 8 across Optic/Magazine/Barrel/Grip);
+  battle royale's ground-loot pool now draws from it instead of a private duplicate. The Loadout screen gained
+  per-slot **cyclers** for the equipped primary, persisted as names (`GameSettings.Get/SetWeaponAttachments` —
+  Core stays free of Weapons types) and fitted at spawn by `PlayerLoadout.ApplyPersistedAttachments` through
+  the existing effective-stats pipeline. BR is unaffected (spawns gunless; scavenged weapons arrive bare).
+- [x] **Dynamic crosshair** — `CombatHUD`'s four arms slide with effective hip spread, movement speed,
+  airtime and a per-shot fire bloom, tighten while crouched, and snap in at 8 px while aiming — the reticle
+  now communicates real accuracy. Driven by controller/weapon public state; no new wiring.
+- [x] **Viewmodel look sway** — `FpViewmodel.PoseMountedModel` lags the mounted gun a few degrees behind
+  camera turns (with a hint of roll) and recentres when the view settles, normalised to a 60 fps reference so
+  it is framerate-independent and damped ~80 % while aiming. The rigged AR arms already sway via the head bone.
+
 **Environment greybox (early Phase 5 content, landed alongside Phase 3):** `MyShooter.Level` —
 `ArenaBuilder` builds a designed arena (perimeter walls, cover, pillars, a platform with climbable
 steps, emissive accents) from primitives + colour-blocked URP materials, reskinning the ground and

@@ -86,6 +86,29 @@ namespace MyShooter.Player
                 AddSlot(_knife);
                 _knifeIndex = _slots.Count - 1;
             }
+
+            ApplyPersistedAttachments();
+        }
+
+        /// <summary>
+        /// Fits the attachments chosen in the menu Loadout screen onto each starting gun (resolved by name
+        /// through <see cref="AttachmentCatalog"/>). Battle royale spawns with no guns, so this is naturally
+        /// a no-op there — scavenged weapons arrive bare, exactly as before.
+        /// </summary>
+        private void ApplyPersistedAttachments()
+        {
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                WeaponConfig cfg = _slots[i];
+                if (cfg == null || cfg.IsMelee) continue;
+                foreach (string name in GameSettings.GetWeaponAttachments(cfg.name))
+                {
+                    WeaponAttachment a = AttachmentCatalog.Find(name);
+                    if (a == null) continue;
+                    _attachments[i].RemoveAll(x => x != null && x.Slot == a.Slot);
+                    _attachments[i].Add(a);
+                }
+            }
         }
 
         private void Start()
